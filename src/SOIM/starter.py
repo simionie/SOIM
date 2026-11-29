@@ -21,6 +21,7 @@ from SOIM.lib.IO_functions import (
 )
 from SOIM.lib.utility import MSG
 from SOIM.lib.Verify_DarkSide import Verify_DarkSide
+from SOIM.lib.classes import has_print_mode_bc,has_print_mode_bs
 from SOIM.SOIM_simulation import SOIM_simulation
 
 
@@ -90,8 +91,8 @@ def main(project, name, config, metakernel, kernel_folder, dayside, workers):
     scenario["Instruments"] = LoadInstrumentFile(instrument_file, log_file)
     timelines = LoadTimingFile(timeline_file, log_file)
     products, _ = VelidateProducts(LoadProductsFile(product_file, scenario, log_file),log_file)
-    SAVE_SHAPEFILE=has_print_mode_bs(products)
-    SAVE_CSV_FILE=has_print_mode_cs(products)
+    SAVE_SHAPEFILE=has_print_mode_bc(products)
+    SAVE_CSV_FILE=has_print_mode_bs(products)
 
     console.print(f"{MSG.INFO} Simulation outputs: CSV and footprint shapefile")
     with timeline_worker_pool(workers, metakernel, kernel_folder) as executor:
@@ -118,13 +119,3 @@ if __name__ == "__main__":
     main()
 
 
-def has_print_mode_bs(products):
-    return any(
-        'b' in p.print_mode or 's' in p.print_mode
-        for p in products
-    )
-def has_print_mode_cs(products):
-    return any(
-        'b' in p.print_mode or 'c' in p.print_mode
-        for p in products
-    )

@@ -14,6 +14,7 @@ from SOIM.lib.IO_functions import *
 from SOIM.lib.utility import MSG, appendHOR, eprint, lprint, print_dic, soimExit, wprint
 from SOIM.lib.Verify_DarkSide import Verify_DarkSide
 from SOIM.SOIM_simulation import SOIM_simulation, SOIM_simulationFOOTPRINT, listproducts
+from SOIM.lib.classes import has_print_mode_bc,has_print_mode_bs
 
 
 def main(
@@ -41,13 +42,14 @@ def main(
     Scenario['Instruments'] = InstFK
     Timelines = LoadTimingFile(TIMFILE,log_file)
     Products = LoadProductsFile(PROFILE, Scenario,log_file)
-    Products, InstrUsed = VelidateProducts(
-        Products)  # controllare gerarchia
+    Products, InstrUsed = VelidateProducts( Products,log_file)  # controllare gerarchia
     if 'shapefile' in [x.name.lower() for x in Products]:
         FOOTPRINT = True
         Products.pop(-1)
     else:
         FOOTPRINT = False
+    SAVE_SHAPEFILE=has_print_mode_bs(Products)
+    SAVE_CSV_FILE=has_print_mode_bc(Products)
     
         
 
@@ -60,18 +62,20 @@ def main(
     if (FOOTPRINT):
         # old version to simulate only fooprints
         SOIM_simulationFOOTPRINT(
-            Timelines_DaySide, Scenario, Products, PATH_RESULTS,log_file)  # simulazione
+            Timelines_DaySide, nowstr, Scenario, Products, PATH_RESULTS,log_file)  # simulazione
     else:
         # Version complete to simlate a list of timelines and save the,
         MERGE_TIMELINES = True
-        SHAPE_FILE = False
+        
         SOIM_simulation(
             Timelines_DaySide,
+            nowstr,
             Scenario,
             Products,
             PATH_RESULTS,
             MERGE_TIMELINES,
-            SHAPE_FILE,
+            SAVE_SHAPEFILE, 
+            SAVE_CSV_FILE,
             ANTI_MERIDAN=False,
             DAYSIDE=False,
             log_file=log_file,

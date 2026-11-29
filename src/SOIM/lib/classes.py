@@ -852,6 +852,19 @@ def listproducts(lookforins, Products):
             lp.append(p_)
     return lp
 
+def has_print_mode_bs(products):
+    return any(
+        'b' in p.print_mode or 's' in p.print_mode
+        for p in products
+    )
+def has_print_mode_bc(products):
+    return any(
+        'b' in p.print_mode or 'c' in p.print_mode
+        for p in products
+    )
+
+
+
 
 class Timeline:
     #               starting_time   string et

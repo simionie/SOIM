@@ -8,3 +8,6 @@ htmlcov/
 /projects/
 /my_local_project/
 /my_project/
+/projects/my_project/
+/output_soim/
+__pycache__/

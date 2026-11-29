@@ -96,7 +96,7 @@ def ordered_timeline_blocks(epochs, instrument, fov, products, scenario, sun_gm,
             future.cancel()
 
 
-def write_timeline_blocks(timelines, scenario, products, path_results, merge, shape_file,csv_file, log_file,
+def write_timeline_blocks(timelines, nowstr, scenario, products, path_results, merge, shape_file,csv_file, log_file,
                           sun_gm, executor, workers):
     started = time.perf_counter()
     published = set()
@@ -115,9 +115,12 @@ def write_timeline_blocks(timelines, scenario, products, path_results, merge, sh
             fov = (corners, frame, bore, (corners[0] - corners[1]) / lines[0],
                    (corners[0] - corners[3]) / samples[0])
             
-            stem = "tot_timeline" if merge else f"timeline_{index}_{timeline.tostring()}"
-            csv_path = output / f"{stem}.csv"
-            shp_path = output / f"{stem}.shp"
+            stem = instrument if merge else f"timeline_{index}_{timeline.tostring()}"
+            
+            csv_path = output / f"{stem}_{nowstr}.csv"
+            csv_path = csv_path.parent.parent / csv_path.name
+            shp_path = output / f"{stem}_{nowstr}.shp"
+            shp_path = shp_path.parent.parent / shp_path.name
             #console.print(f"Evaluating timeline {index} instrument: {instrument}")
             counts = np.zeros(6, dtype=int)
             for table, counters in ordered_timeline_blocks(
@@ -129,13 +132,13 @@ def write_timeline_blocks(timelines, scenario, products, path_results, merge, sh
                     
                     if not append:
                         console.print(f"{MSG.INFO} Writing {csv_path.name}")
+                        timeline.write2file(
+                            csv_path, titles1, titles2, titles3, rows, log_file,
+                            print_csv=csv_mask, append=append,
+                        )
                 if shape_file:
                     console.print(f"{MSG.INFO} Writing {shp_path.name}")
-                    timeline.write2file(
-                        csv_path, titles1, titles2, titles3, rows, log_file,
-                        print_csv=csv_mask, append=append,
-                    )
-                if shape_file:
+
                     writeShapeFile(
                         shp_path, titles1, titles2, titles3, rows, first_corner, corner_step,
                         log_file, print_shp=shp_mask, append=append,
@@ -151,7 +154,7 @@ def write_timeline_blocks(timelines, scenario, products, path_results, merge, sh
     lprint(f"Time required {(time.perf_counter() - started) / 60} m", log_file)
 
 
-def SOIM_simulation(Timelines:list,Scenario,Products,PATH_RESULTS,MERGE_TIMELINES,SHAPE_FILE,CSV_FILE,ANTI_MERIDAN,DAYSIDE,log_file:Path, *, executor=None, workers=1):
+def SOIM_simulation(Timelines:list,nowstr,Scenario,Products,PATH_RESULTS,MERGE_TIMELINES,SHAPE_FILE,CSV_FILE,ANTI_MERIDAN,DAYSIDE,log_file:Path, *, executor=None, workers=1):
 
     if (DAYSIDE):
 
@@ -175,7 +178,7 @@ def SOIM_simulation(Timelines:list,Scenario,Products,PATH_RESULTS,MERGE_TIMELINE
     if (instruments and all(len(item) == 1 for item in instruments) and not ANTI_MERIDAN
             and (not MERGE_TIMELINES or len(instruments) == 1)):
         write_timeline_blocks(
-            Timelines, Scenario, Products, PATH_RESULTS, MERGE_TIMELINES, SHAPE_FILE,CSV_FILE,
+            Timelines,nowstr, Scenario, Products, PATH_RESULTS, MERGE_TIMELINES, SHAPE_FILE,CSV_FILE,
             log_file, sun_gm, executor, workers,
         )
         return
