@@ -22,70 +22,79 @@ def main(
 ):
     starttime = time.time()
     project = Path(project).absolute()
-    path_log = checkPrjFolder(name, output_folder, 'logs',suppress)
+    # MICHELE: suppress=True perché la console non è ancora rediretta sul file
+    path_log = checkPrjFolder(name, output_folder, 'logs', True)                 # ← NUOVO
+    # MICHELE: secondo file di log per l'output del terminale
+    terminal_log = path_log / "terminal-log.txt"                                 # ← NUOVO
+    with open(terminal_log, "w", encoding="utf-8") as terminal_fh:               # ← NUOVO
+        console.file = terminal_fh                                               # ← NUOVO
+        try:                                                                     # ← NUOVO
+            console.print(f"{MSG.INFO} -{name}- Detected the folder logs")       # ← NUOVO
 
-    nowstr = time.strftime("%Y%m%d-%H%M%S")
-    # TODO: guardare per il log
-    environ[f'SOIM_LOG'] = path_log.joinpath(f"log_{nowstr}.txt").as_posix()
+            nowstr = time.strftime("%Y%m%d-%H%M%S")
+            # TODO: guardare per il log
+            environ[f'SOIM_LOG'] = path_log.joinpath(f"log_{nowstr}.txt").as_posix()
 
-    PATH_RESULTS = checkPrjFolder(name, output_folder, 'results',suppress)
-    # PATFILE = checkPrjTxtItem(name, project, 'paths', 'yml')
-    INSFILE = checkPrjTxtItem(name, project, 'instruments', 'yml', suppress)
-    TIMFILE = checkPrjTxtItem(name, project, 'timeline', 'txt', suppress)
-    SCEFILE = checkPrjTxtItem(name, project, 'scenario', 'yml', suppress)
-    PROFILE = checkPrjTxtItem(name, project, 'products', 'csv', suppress)
-    log_file=path_log.joinpath(f"{name}_output.log")
-    # SpiceReaded = checkPathFile(PATFILE)
-    # if SpiceReaded:
-    InstFK = LoadInstrumentFile(INSFILE,log_file)
-    Scenario = LoadScenarioFile(SCEFILE, log_file)
-    Scenario['Instruments'] = InstFK
-    Timelines = LoadTimingFile(TIMFILE,log_file)
-    Products = LoadProductsFile(PROFILE, Scenario,log_file)
-    Products, InstrUsed = VelidateProducts( Products,log_file)  # controllare gerarchia
-    if 'shapefile' in [x.name.lower() for x in Products]:
-        FOOTPRINT = True
-        Products.pop(-1)
-    else:
-        FOOTPRINT = False
-    SAVE_SHAPEFILE=has_print_mode_bs(Products)
-    SAVE_CSV_FILE=has_print_mode_bc(Products)
-    
-        
+            PATH_RESULTS = checkPrjFolder(name, output_folder, 'results',suppress)
+            # PATFILE = checkPrjTxtItem(name, project, 'paths', 'yml')
+            INSFILE = checkPrjTxtItem(name, project, 'instruments', 'yml', suppress)
+            TIMFILE = checkPrjTxtItem(name, project, 'timeline', 'txt', suppress)
+            SCEFILE = checkPrjTxtItem(name, project, 'scenario', 'yml', suppress)
+            PROFILE = checkPrjTxtItem(name, project, 'products', 'csv', suppress)
+            log_file=path_log.joinpath(f"{name}_output.log")
+            # SpiceReaded = checkPathFile(PATFILE)
+            # if SpiceReaded:
+            InstFK = LoadInstrumentFile(INSFILE,log_file)
+            Scenario = LoadScenarioFile(SCEFILE, log_file)
+            Scenario['Instruments'] = InstFK
+            Timelines = LoadTimingFile(TIMFILE,log_file)
+            Products = LoadProductsFile(PROFILE, Scenario,log_file)
+            Products, InstrUsed = VelidateProducts( Products,log_file)  # controllare gerarchia
+            if 'shapefile' in [x.name.lower() for x in Products]:
+                FOOTPRINT = True
+                Products.pop(-1)
+            else:
+                FOOTPRINT = False
+            SAVE_SHAPEFILE=has_print_mode_bs(Products)
+            SAVE_CSV_FILE=has_print_mode_bc(Products)
 
-    SEC_OF_OVERSAMPLING = 60
-    lprint("Verifing Timelines INPUT: "+str(len(Timelines)),log_file)
-    lprint(f"Verifing DarkSide",log_file)
-    Timelines_DaySide = Verify_DarkSide(Timelines, Scenario, Products, SEC_OF_OVERSAMPLING,log_file)
-    lprint(f"Verifing Timelines OUTPUT: {len(Timelines_DaySide)}",log_file)
 
-    if (FOOTPRINT):
-        # old version to simulate only fooprints
-        SOIM_simulationFOOTPRINT(
-            Timelines_DaySide, nowstr, Scenario, Products, PATH_RESULTS,log_file)  # simulazione
-    else:
-        # Version complete to simlate a list of timelines and save the,
-        MERGE_TIMELINES = True
-        
-        SOIM_simulation(
-            Timelines_DaySide,
-            nowstr,
-            Scenario,
-            Products,
-            PATH_RESULTS,
-            MERGE_TIMELINES,
-            SAVE_SHAPEFILE, 
-            SAVE_CSV_FILE,
-            ANTI_MERIDAN=False,
-            DAYSIDE=False,
-            log_file=log_file,
-            executor=executor,
-            workers=workers,
-        )
 
-    time_end = time.time()-starttime
-    wprint(':Time required '+str(time_end)+' s')
-    # soimExit(error=False)
+            SEC_OF_OVERSAMPLING = 60
+            lprint("Verifing Timelines INPUT: "+str(len(Timelines)),log_file)
+            lprint(f"Verifing DarkSide",log_file)
+            Timelines_DaySide = Verify_DarkSide(Timelines, Scenario, Products, SEC_OF_OVERSAMPLING,log_file)
+            lprint(f"Verifing Timelines OUTPUT: {len(Timelines_DaySide)}",log_file)
+
+            if (FOOTPRINT):
+                # old version to simulate only fooprints
+                SOIM_simulationFOOTPRINT(
+                    Timelines_DaySide, nowstr, Scenario, Products, PATH_RESULTS,log_file)  # simulazione
+            else:
+                # Version complete to simlate a list of timelines and save the,
+                MERGE_TIMELINES = True
+
+                SOIM_simulation(
+                    Timelines_DaySide,
+                    nowstr,
+                    Scenario,
+                    Products,
+                    PATH_RESULTS,
+                    MERGE_TIMELINES,
+                    SAVE_SHAPEFILE, 
+                    SAVE_CSV_FILE,
+                    ANTI_MERIDAN=False,
+                    DAYSIDE=False,
+                    log_file=log_file,
+                    executor=executor,
+                    workers=workers,
+                )
+
+            time_end = time.time()-starttime
+            wprint(':Time required '+str(time_end)+' s')
+            # soimExit(error=False)
+        finally:                                                                 # ← NUOVO
+            console.file = None  # la console torna a scrivere sul terminale     # ← NUOVO
 
 def results_callback(results):
     for item in results:

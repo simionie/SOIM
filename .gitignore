@@ -5,9 +5,10 @@ __pycache__/
 .coverage
 .coverage.*
 htmlcov/
-/projects/
 /my_local_project/
 /my_project/
 /projects/my_project/
 /output_soim/
 __pycache__/
+.DS_Store
+soim.toml

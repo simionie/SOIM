@@ -69,49 +69,79 @@ from SOIM.SOIM_simulation import SOIM_simulation
 def main(project, name, config, metakernel, kernel_folder, dayside, workers):
     """Run a single project and export its CSV and footprint shapefile."""
     started = time.perf_counter()
-    log_folder = checkPrjFolder(name, project, "logs", False)
+    # MICHELE: suppress=True perché la console non è ancora rediretta sul file
+    log_folder = checkPrjFolder(name, project, "logs", True)            # ← NUOVO
     folder_name = Path(project).name
     log_file = log_folder / f"SOIM_log_{folder_name}{time.strftime('%Y%m%d-%H%M%S')}.txt"
+    # MICHELE: secondo file di log per l'output del terminale
+    terminal_log = log_folder / "terminal-log.txt"                      # ← NUOVO
+    with open(terminal_log, "w", encoding="utf-8") as terminal_fh:      # ← NUOVO
+        console.file = terminal_fh                                      # ← NUOVO
+        try:                                                            # ← NUOVO
+            console.print(f"{MSG.INFO} -{name}- Detected the folder logs")   # ← NUOVO
+            results = checkPrjFolder(name, project, "results", False)
+            instrument_file = checkPrjTxtItem(name, project, "instruments", "yml", False)
+            timeline_file = checkPrjTxtItem(name, project, "timeline", "txt", False)
+            scenario_file = checkPrjTxtItem(name, project, "scenario", "yml", False)
+            product_file = checkPrjTxtItem(name, project, "products", "csv", False)
 
-    results = checkPrjFolder(name, project, "results", False)
-    instrument_file = checkPrjTxtItem(name, project, "instruments", "yml", False)
-    timeline_file = checkPrjTxtItem(name, project, "timeline", "txt", False)
-    scenario_file = checkPrjTxtItem(name, project, "scenario", "yml", False)
-    product_file = checkPrjTxtItem(name, project, "products", "csv", False)
+            config_file, settings = load_config(config)
+            metakernel, kernel_folder = prepare_metakernel(
+                config_file, settings, metakernel, kernel_folder
+            )
+            load_metakernel(metakernel, kernel_folder)
 
-    config_file, settings = load_config(config)
-    metakernel, kernel_folder = prepare_metakernel(
-        config_file, settings, metakernel, kernel_folder
-    )
-    load_metakernel(metakernel, kernel_folder)
+            scenario = LoadScenarioFile(scenario_file, log_file)
+            DAYSIDE=(scenario['DayMode']=='DaySide')
+            ANTI_MERIDAN=(scenario['Antimeridiam'])
+            scenario["Instruments"] = LoadInstrumentFile(instrument_file, log_file)
+            timelines = LoadTimingFile(timeline_file, log_file)
+            products, _ = VelidateProducts(LoadProductsFile(product_file, scenario, log_file),log_file)
+            # MICHELE: MODIFICATO PERCHE' LE DUE CHIAMATE SONO INVERTITE
+            SAVE_CSV_FILE=has_print_mode_bc(products)                   # ← NUOVO
+            SAVE_SHAPEFILE=has_print_mode_bs(products)                  # ← NUOVO
+            # SAVE_SHAPEFILE=has_print_mode_bc(products)
+            # SAVE_CSV_FILE=has_print_mode_bs(products)
 
-    scenario = LoadScenarioFile(scenario_file, log_file)
-    DAYSIDE=(scenario['DayMode']=='DaySide')
-    ANTI_MERIDAN=(scenario['Antimeridiam'])
-    scenario["Instruments"] = LoadInstrumentFile(instrument_file, log_file)
-    timelines = LoadTimingFile(timeline_file, log_file)
-    products, _ = VelidateProducts(LoadProductsFile(product_file, scenario, log_file),log_file)
-    SAVE_SHAPEFILE=has_print_mode_bc(products)
-    SAVE_CSV_FILE=has_print_mode_bs(products)
-
-    console.print(f"{MSG.INFO} Simulation outputs: CSV and footprint shapefile")
-    with timeline_worker_pool(workers, metakernel, kernel_folder) as executor:
-        SOIM_simulation(
-            timelines,
-            scenario,
-            products,
-            results,
-            True,
-            SAVE_SHAPEFILE,
-            SAVE_CSV_FILE,
-            ANTI_MERIDAN,
-            DAYSIDE,
-            log_file,
-            executor=executor,
-            workers=workers,
-        )
+            console.print(f"{MSG.INFO} Simulation outputs: CSV and footprint shapefile")
+            # MICHELE: AGGIUNTA DI time.strftime("%Y%m%d-%H%M%S") PERCHE' SOIM_simulation lo vuole   # ← NUOVO
+            with timeline_worker_pool(workers, metakernel, kernel_folder) as executor:
+                SOIM_simulation(
+                    timelines,
+                    time.strftime("%Y%m%d-%H%M%S"),
+                    scenario,
+                    products,
+                    results,
+                    True,
+                    SAVE_SHAPEFILE,
+                    SAVE_CSV_FILE,
+                    ANTI_MERIDAN,
+                    DAYSIDE,
+                    log_file,
+                    executor=executor,
+                    workers=workers,
+                )
+            # with timeline_worker_pool(workers, metakernel, kernel_folder) as executor:
+            #         SOIM_simulation(
+            #             timelines,
+            #             time.strftime("%Y%m%d-%H%M%S"),
+            #             scenario,
+            #             products,
+            #             results,
+            #             True,
+            #             SAVE_SHAPEFILE,
+            #             SAVE_CSV_FILE,
+            #             ANTI_MERIDAN,
+            #             DAYSIDE,
+            #             log_file,
+            #             executor=executor,
+            #             workers=workers,
+            #         )
+        finally:                                                        # ← NUOVO
+            console.file = None  # la console torna a scrivere sul terminale  # ← NUOVO
 
     elapsed = humanize.precisedelta(time.perf_counter() - started)
+    click.echo(f"Terminal log saved in: {terminal_log}")                # ← NUOVO
     click.echo(f"Total elapsed time: {elapsed}")
 
 
