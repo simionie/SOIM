@@ -1,6 +1,6 @@
-01_hric_tgt: ./projects/HRIC_Target_DeepScan
-02_stc_gm: ./projects/STC_GlobalMapping_DeepScan
-03_stc_tgt: ./projects/STC_Target_DeepScan
-04_vihi_tgt: ./projects/VIHI_Target_DeepScan
-05_vihi_gm: ./projects/VIHI_GlobalMapping_DeepScan
+HRIC_Target_DeepScan: ./projects/HRIC_Target_DeepScan
+STC_GlobalMapping_DeepScan: ./projects/STC_GlobalMapping_DeepScan
+STC_Target_DeepScan: ./projects/STC_Target_DeepScan
+VIHI_Target_DeepScan: ./projects/VIHI_Target_DeepScan
+VIHI_GlobalMapping_DeepScan: ./projects/VIHI_GlobalMapping_DeepScan
 #02_stc_l: ./projects/02_STC_L

@@ -82,8 +82,9 @@ def configured_path(config_file, config, key, cli_value):
     "-o",
     "--output-folder",
     metavar="FOLDER",
-    help="Set the output folder",
-    default="output_soim",
+    help="Set the output folder (default: each project's own folder)",  # ← NUOVO
+    # MICHELE: default None -> i risultati vanno nella cartella di ogni progetto
+    default=None,                                                         # ← NUOVO
 )
 @click.option(
     "-s",

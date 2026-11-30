@@ -22,6 +22,9 @@ def main(
 ):
     starttime = time.time()
     project = Path(project).absolute()
+    # MICHELE: senza -o i risultati vanno nella cartella del progetto (come soim-starter)
+    if output_folder is None:                                                    # ← NUOVO
+        output_folder = project                                                  # ← NUOVO
     # MICHELE: suppress=True perché la console non è ancora rediretta sul file
     path_log = checkPrjFolder(name, output_folder, 'logs', True)                 # ← NUOVO
     # MICHELE: secondo file di log per l'output del terminale
