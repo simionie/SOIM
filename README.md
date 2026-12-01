@@ -75,11 +75,14 @@ Use `soim list` to check the project list before running. `soim run` applies
 the daylight filter and writes results and logs to the output directory
 (`output_soim` by default).
 
-When the list contains a single project, use `soim run --workers 4`
-to process long timelines in parallel. The default is one worker.
-Timelines with at most 4,096 samples after daylight filtering run serially.
-The filter and output format are the same at every worker count. When the
-list contains multiple projects, parallelism remains at the project level.
+Use `soim run --workers 4` to set the total simulation-worker budget. With
+fewer workers than projects, SOIM emits a warning and runs projects in batches.
+An equal worker/project count assigns one worker to each project. Exact
+multiples are divided evenly. For a larger non-multiple budget, every project
+gets one worker and the surplus follows the first active project, moving to the
+next active project as runs complete. Timelines with at most 4,096 samples
+after daylight filtering still run serially. Worker allocation does not change
+the daylight filter or output format.
 
 The installed `soim-starter` command uses the same metakernel settings. Select its single
 project directory with `--project` and its output directory name with `--name`.

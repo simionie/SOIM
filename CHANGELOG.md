@@ -3,7 +3,9 @@
 ## Version 8.0.0-dev.3
 
 - Add **Add Project** to the sidebar for registering existing projects inside or outside the workspace. Restore registered project paths from a browser cookie.
-- Add `soim run --workers` for single-project runs. Share the starter's block processing and keep the daylight filter and output format. The default is one worker.
+- Treat `soim run --workers` as a total budget across projects, with batching,
+  even division for exact multiples, and adaptive surplus redistribution. Share
+  the starter's block processing and keep the daylight filter and output format.
 
 ## Version 8.0.0-dev.2
 

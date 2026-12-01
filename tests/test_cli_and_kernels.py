@@ -68,8 +68,8 @@ def test_run_relative_config_env_cli_and_default_dispatch(
     assert result.exit_code == 0 and calls[-1][-1] == 4
     (config / "list.yml").write_text("sample: input\nsecond: input2\n")
     result = runner.invoke(cli.action, [*command, "run", "--workers", "4"])
-    assert result.exit_code == 2
-    assert "requires a single project" in result.output
+    assert result.exit_code == 0
+    assert calls[-1][-1] == 4
 
 
 @pytest.mark.parametrize(
@@ -187,14 +187,43 @@ def test_core_schedules_multiple_projects(monkeypatch, tmp_path):
             was_running, self.running = self.running, False
             return was_running
 
-        def terminate(self):
+        def join(self):
             assert not self.running
 
-    monkeypatch.setattr(core, "cpu_count", lambda: 4)
+        exitcode = 0
+
     monkeypatch.setattr(core, "Process", Process)
-    monkeypatch.setattr(core, "readSK_run", seen.append)
+    monkeypatch.setattr(
+        core,
+        "readSK_run",
+        lambda item, workers, capacity: seen.append(
+            (item, core.worker_count(workers), capacity)
+        ),
+    )
     core.core_soim({"a": tmp_path, "b": tmp_path}, "m.tm", None, tmp_path)
-    assert [item[0] for item in seen] == ["a", "b"]
+    assert [item[0][0] for item in seen] == ["a", "b"]
+    assert [(item[1], item[2]) for item in seen] == [(1, 1), (1, 1)]
+
+
+@pytest.mark.parametrize(
+    "projects,workers,expected",
+    [
+        (5, 3, ("batched", [1, 1, 1, 1, 1])),
+        (5, 5, ("balanced", [1, 1, 1, 1, 1])),
+        (5, 10, ("balanced", [2, 2, 2, 2, 2])),
+        (5, 12, ("adaptive", [8, 1, 1, 1, 1])),
+    ],
+)
+def test_worker_plan(projects, workers, expected):
+    assert core.worker_plan(projects, workers) == expected
+
+
+def test_adaptive_workers_move_to_next_active_project():
+    limits = [core.Value("i", value) for value in [8, 1, 1, 1, 1]]
+    core.rebalance_workers(limits, {1, 2, 3, 4}, 12)
+    assert [item.value for item in limits] == [8, 9, 1, 1, 1]
+    core.rebalance_workers(limits, {2, 3, 4}, 12)
+    assert [item.value for item in limits] == [8, 9, 10, 1, 1]
 
 
 def test_module_entry_point(monkeypatch):

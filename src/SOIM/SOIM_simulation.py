@@ -62,33 +62,45 @@ def evaluate_timeline_block(epochs, instrument, fov, products, scenario, first_i
 
 def ordered_timeline_blocks(epochs, instrument, fov, products, scenario, sun_gm, executor, workers):
     block_size = 4096
-    blocks = (epochs[start:start + block_size] for start in range(0, len(epochs), block_size))
+    blocks = iter(
+        epochs[start : start + block_size]
+        for start in range(0, len(epochs), block_size)
+    )
     if executor is None or len(epochs) <= block_size:
         for block in blocks:
             yield evaluate_timeline_block(block, instrument, fov, products, scenario, True, sun_gm)
         return
 
     pending = deque()
+    exhausted = False
     try:
-        for block in blocks:
-            pending.append(executor.submit(
-                evaluate_timeline_block, block, instrument, fov, products, scenario, True, sun_gm)
-                )
-            if len(pending) >= workers * 2:
-               # yield pending.popleft().result()
-                future = pending.popleft()
-
+        while pending or not exhausted:
+            limit = max(1, int(workers.value if hasattr(workers, "value") else workers))
+            while not exhausted and len(pending) < limit:
                 try:
-                    yield future.result()
-                except Exception as e:
-                    console.print_exception(show_locals=True)
-                    raise
-        while pending:
-            #yield pending.popleft().result()
-            future = pending.popleft()
+                    block = next(blocks)
+                except StopIteration:
+                    exhausted = True
+                    break
+                pending.append(
+                    executor.submit(
+                        evaluate_timeline_block,
+                        block,
+                        instrument,
+                        fov,
+                        products,
+                        scenario,
+                        True,
+                        sun_gm,
+                    )
+                )
+            if pending:
+                future = pending.popleft()
+            else:
+                continue
             try:
                 yield future.result()
-            except Exception as e:
+            except Exception:
                 console.print_exception(show_locals=True)
                 raise
     finally:

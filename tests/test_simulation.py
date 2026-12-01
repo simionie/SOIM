@@ -120,6 +120,38 @@ def test_parallel_blocks_match_serial(project, fake_spice, tmp_path, monkeypatch
     assert [float(row[1]) for row in rows[3:]] == list(range(4098))
 
 
+def test_timeline_block_queue_expands_with_shared_worker_limit(monkeypatch):
+    submitted = []
+
+    class InlineExecutor:
+        def submit(self, function, *args):
+            future = Future()
+            submitted.append(args[0].copy())
+            future.set_result((args[0].tolist(), []))
+            return future
+
+    class Limit:
+        value = 1
+
+    limit = Limit()
+    monkeypatch.setattr(
+        simulation,
+        "evaluate_timeline_block",
+        lambda epochs, *_: (epochs.tolist(), []),
+    )
+    blocks = simulation.ordered_timeline_blocks(
+        np.arange(4096 * 3), "HRIC", None, [], {}, None, InlineExecutor(), limit
+    )
+    assert next(blocks)[0][0] == 0
+    assert len(submitted) == 1
+    limit.value = 2
+    assert next(blocks)[0][0] == 4096
+    assert len(submitted) == 3
+    assert next(blocks)[0][0] == 8192
+    with pytest.raises(StopIteration):
+        next(blocks)
+
+
 def test_two_instruments_keep_their_columns_in_per_timeline_export(
     project, fake_spice, tmp_path
 ):

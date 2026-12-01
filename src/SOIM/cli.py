@@ -141,7 +141,7 @@ def about():
     type=click.IntRange(min=1),
     default=1,
     show_default=True,
-    help="Worker processes for long timelines when running a single project.",
+    help="Total simulation-worker budget shared across projects.",
 )
 @click.pass_context
 def run(ctx, workers):
@@ -149,8 +149,6 @@ def run(ctx, workers):
     start = perf_counter()
     config_file, config = load_config(ctx.obj["config"])
     project_list = read_project_list(ctx, config_file, config)
-    if workers > 1 and len(project_list) != 1:
-        raise click.UsageError("--workers greater than 1 requires a single project.")
     metakernel, kernel_folder = prepare_metakernel(
         config_file, config, ctx.obj["metakernel"], ctx.obj["kernel"]
     )

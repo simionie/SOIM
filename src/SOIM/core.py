@@ -1,7 +1,8 @@
 import time
+from collections import deque
 from concurrent.futures import ProcessPoolExecutor
 from contextlib import nullcontext
-from multiprocessing import Pool, Process, cpu_count, get_context
+from multiprocessing import Process, Value, get_context
 from os import environ
 from pathlib import Path
 
@@ -103,43 +104,105 @@ def results_callback(results):
     for item in results:
         console.print(f"{MSG.INFO}{item} completed.")
 
+
+def worker_plan(project_count, workers):
+    """Return the scheduling mode and initial worker allocation."""
+    if workers < 1:
+        raise ValueError("workers must be at least 1")
+    if project_count < 1:
+        return "empty", []
+    if workers < project_count:
+        return "batched", [1] * project_count
+    if workers == project_count:
+        return "balanced", [1] * project_count
+    quotient, remainder = divmod(workers, project_count)
+    if remainder == 0:
+        return "balanced", [quotient] * project_count
+    return "adaptive", [workers - project_count + 1, *([1] * (project_count - 1))]
+
+
+def worker_count(workers):
+    """Read either a fixed worker count or a shared multiprocessing value."""
+    return max(1, int(workers.value if hasattr(workers, "value") else workers))
+
+
+def rebalance_workers(limits, active, total_workers):
+    """Give every active project one worker and the surplus to the first one."""
+    active = sorted(active)
+    if not active:
+        return
+    for index in active:
+        limits[index].value = 1
+    limits[active[0]].value = total_workers - len(active) + 1
+
+
 def core_soim(project_list: dict, latest, kernel_folder, output_folder, suppress=False, workers=1):
     console=Console(record=True,width=80)
     console.print(tuple(project_list.values()))
+    if not project_list:
+        console.print(f"{MSG.WARNING} No projects to run")
+        return
     if len(project_list) == 1:
         (name, project), = project_list.items()
         readSK_run((name, project, latest, kernel_folder, output_folder, suppress), workers)
+        return
+
+    projects = [
+        (name, project, latest, kernel_folder, output_folder, suppress)
+        for name, project in project_list.items()
+    ]
+    mode, allocations = worker_plan(len(projects), workers)
+    if mode == "batched":
+        console.print(
+            f"{MSG.WARNING} {workers} workers for {len(projects)} projects: "
+            f"projects will run in batches of {workers}."
+        )
+    elif mode == "adaptive":
+        console.print(
+            f"{MSG.INFO} Adaptive allocation: {allocations}; surplus workers "
+            "move to the next active project when one completes."
+        )
     else:
-        num_core = cpu_count() -2
-        if num_core > len(project_list):
-            num_processes = len(project_list)
-        else:
-            num_processes=num_core
-        console.print(f"{MSG.INFO }Using {num_processes} of core(s)")
-        current_proc=0
-        proc_array=[]
-        args=[(k, v, latest, kernel_folder, output_folder, suppress)
-         for k, v in project_list.items()]
-        while True:
-            # console.log(f"{len(proc_array)=}, {current_proc=}, {len(project_list)=},")
-            # console.log(current_proc)
-            if len(proc_array)==0 or (len(proc_array)<num_processes and current_proc != len(project_list)):
-                # console.print(args[current_proc])
-                proc_array.append(Process(target=readSK_run,args=[args[current_proc]]))
-                current_proc +=1
-                proc_array[-1].start()
-                # proc_array[-1].join()
-            ended=[]
-            for idx,item in enumerate(proc_array):
-                if not item.is_alive():
-                    item.terminate()
-                    ended.append(idx)
-            if len(ended) !=0:
-                for elem in ended:
-                    proc_array.pop(elem)
-            if len(proc_array)==0:
-                break
-            
+        console.print(f"{MSG.INFO} Workers per project: {allocations[0]}")
+
+    limits = (
+        [Value("i", allocation) for allocation in allocations]
+        if mode == "adaptive"
+        else allocations
+    )
+    capacities = [workers if mode == "adaptive" else value for value in allocations]
+    pending = deque(range(len(projects)))
+    active = {}
+    max_active = workers if mode == "batched" else len(projects)
+
+    while pending or active:
+        while pending and len(active) < max_active:
+            index = pending.popleft()
+            process = Process(
+                target=readSK_run,
+                args=(projects[index], limits[index], capacities[index]),
+            )
+            process.start()
+            active[index] = process
+
+        completed = [index for index, process in active.items() if not process.is_alive()]
+        if not completed:
+            time.sleep(0.05)
+            continue
+
+        failures = []
+        for index in completed:
+            process = active.pop(index)
+            process.join()
+            if process.exitcode:
+                failures.append(projects[index][0])
+        if failures:
+            for process in active.values():
+                process.terminate()
+                process.join()
+            raise RuntimeError(f"SOIM project process failed: {', '.join(failures)}")
+        if mode == "adaptive":
+            rebalance_workers(limits, active, workers)
 
 
 def load_metakernel(metakernel, kernel_folder):
@@ -169,22 +232,28 @@ def load_metakernel(metakernel, kernel_folder):
         mk.load_kernels()
 
 
-def timeline_worker_pool(workers, metakernel, kernel_folder):
+def timeline_worker_pool(workers, metakernel, kernel_folder, capacity=None):
     """Make each worker load the same SPICE kernels as the parent."""
-    if workers == 1:
+    capacity = worker_count(workers) if capacity is None else capacity
+    if capacity == 1:
         return nullcontext()
     return ProcessPoolExecutor(
-        max_workers=workers,
+        max_workers=capacity,
         mp_context=get_context("spawn"),
         initializer=load_metakernel,
         initargs=(metakernel, kernel_folder),
     )
 
 
-def readSK_run(elem, workers=1):
+def readSK_run(elem, workers=1, capacity=None):
     name, project, metakernel, kernel_folder, output_folder, suppress = elem
     console.print(name)
     load_metakernel(metakernel, kernel_folder)
-    with timeline_worker_pool(workers, metakernel, kernel_folder) as executor:
+    pool = (
+        timeline_worker_pool(workers, metakernel, kernel_folder)
+        if capacity is None
+        else timeline_worker_pool(workers, metakernel, kernel_folder, capacity)
+    )
+    with pool as executor:
         main(name, project, output_folder, suppress, executor=executor, workers=workers)
     console.print(f"{MSG.INFO} Task {name} ended")
