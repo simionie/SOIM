@@ -8,12 +8,16 @@ from types import SimpleNamespace
 
 import geopandas as gpd
 import numpy as np
+# MICHELE: import per la gestione degli errori SPICE (modulo lib/spice_errors.py)
+import rich_click as click                                                       # ← NUOVO
 import spiceypy as spice
+from spiceypy.utils.exceptions import SpiceyError                                # ← NUOVO
 from rich.panel import Panel
 from shapely.geometry import Point, Polygon
 
 from SOIM.lib.classes import Aquisition, Product, listproducts,Timeline
 from SOIM.lib.console import console
+from SOIM.lib.spice_errors import epoch_context, report_spice_error, safe_et2utc, spice_call  # ← NUOVO
 from SOIM.lib.IO_functions import writeShapeFile
 from SOIM.lib.simulator import (convert_Acqs2TabData, evalTimeline,
                                 solar_gravitational_parameter, timelog)
@@ -100,6 +104,9 @@ def ordered_timeline_blocks(epochs, instrument, fov, products, scenario, sun_gm,
                 continue
             try:
                 yield future.result()
+            # MICHELE: errori gia' riportati da SOIM (es. errori SPICE): uscita senza traceback
+            except click.ClickException:                                         # ← NUOVO
+                raise  # already reported (e.g. SPICE failure)                   # ← NUOVO
             except Exception:
                 console.print_exception(show_locals=True)
                 raise
@@ -121,9 +128,20 @@ def write_timeline_blocks(timelines, nowstr, scenario, products, path_results, m
             selected_products = listproducts(instrument, products)
             instrument_id = scenario["Instruments"][instrument]
             
-            _, frame, bore, _, corners = spice.getfov(instrument_id, 5)
-            samples = spice.gdpool(f"INS{instrument_id}_PIXEL_SAMPLES", 0, 1)
-            lines = spice.gdpool(f"INS{instrument_id}_PIXEL_LINES", 0, 1)
+            # MICHELE: getfov/gdpool protetti: errore SPICE riportato (funzione e motivo), poi
+            #   uscita pulita
+            _, frame, bore, _, corners = spice_call(                             # ← NUOVO
+                spice.getfov, instrument_id, 5,                                  # ← NUOVO
+                context=f"FoV of {instrument} (ID {instrument_id})",             # ← NUOVO
+            )                                                                    # ← NUOVO
+            samples = spice_call(                                                # ← NUOVO
+                spice.gdpool, f"INS{instrument_id}_PIXEL_SAMPLES", 0, 1,         # ← NUOVO
+                context=f"kernel variable INS{instrument_id}_PIXEL_SAMPLES of {instrument}",  # ← NUOVO
+            )                                                                    # ← NUOVO
+            lines = spice_call(                                                  # ← NUOVO
+                spice.gdpool, f"INS{instrument_id}_PIXEL_LINES", 0, 1,           # ← NUOVO
+                context=f"kernel variable INS{instrument_id}_PIXEL_LINES of {instrument}",  # ← NUOVO
+            )                                                                    # ← NUOVO
             fov = (corners, frame, bore, (corners[0] - corners[1]) / lines[0],
                    (corners[0] - corners[3]) / samples[0])
             
@@ -141,13 +159,15 @@ def write_timeline_blocks(timelines, nowstr, scenario, products, path_results, m
                 rows, titles1, titles2, titles3, csv_mask, shp_mask, first_corner, corner_step = table
                 append = csv_path in published
                 if csv_file:
-                    
+
                     if not append:
                         console.print(f"{MSG.INFO} Writing {csv_path.name}")
-                        timeline.write2file(
-                            csv_path, titles1, titles2, titles3, rows, log_file,
-                            print_csv=csv_mask, append=append,
-                        )
+                    # MICHELE: la scrittura e' fuori da 'if not append': prima veniva scritto
+                    #   solo il primo blocco/orbita e tutti i successivi venivano scartati
+                    timeline.write2file(                                         # ← NUOVO
+                        csv_path, titles1, titles2, titles3, rows, log_file,     # ← NUOVO
+                        print_csv=csv_mask, append=append,                       # ← NUOVO
+                    )                                                            # ← NUOVO
                 if shape_file:
                     console.print(f"{MSG.INFO} Writing {shp_path.name}")
 
@@ -222,8 +242,15 @@ def SOIM_simulation(Timelines:list,nowstr,Scenario,Products,PATH_RESULTS,MERGE_T
         idinstr=Scenario['Instruments'][current_ins]
         with open(log_file,'a') as fl:
             lprint('# Running Instrument:'+current_ins+"->"+str(idinstr), log_file,True)
-        samples=spice.gdpool('INS'+str(idinstr)+'_PIXEL_SAMPLES', 0, 1 )
-        lines=spice.gdpool('INS'+str(idinstr)+'_PIXEL_LINES', 0, 1 )
+        # MICHELE: gdpool protetto: errore SPICE riportato (funzione e motivo), poi uscita pulita
+        samples = spice_call(                                                    # ← NUOVO
+            spice.gdpool, f"INS{idinstr}_PIXEL_SAMPLES", 0, 1,                   # ← NUOVO
+            context=f"kernel variable INS{idinstr}_PIXEL_SAMPLES of {current_ins}",  # ← NUOVO
+        )                                                                        # ← NUOVO
+        lines = spice_call(                                                      # ← NUOVO
+            spice.gdpool, f"INS{idinstr}_PIXEL_LINES", 0, 1,                     # ← NUOVO
+            context=f"kernel variable INS{idinstr}_PIXEL_LINES of {current_ins}",  # ← NUOVO
+        )                                                                        # ← NUOVO
         listprod=listproducts(current_ins,Products)
 
 
@@ -239,28 +266,28 @@ def SOIM_simulation(Timelines:list,nowstr,Scenario,Products,PATH_RESULTS,MERGE_T
 
         
        
-        try:
-            [fovshape_, fr, Bor, NumBoundaryV, FOVBoundaryVectors]=spice.getfov(idinstr,5) # Read FoV
-            # we assume
-            #   3      -------> vw   0
-            #                        ^
-            #                        |vh
-            #
-            #   2                    1 
-            #
-            #  where vh represent the line of the detector
-            #        vw represent the line of the detector
-            vh_pix=(FOVBoundaryVectors[0]-FOVBoundaryVectors[1])/lines[0]
-            vw_pix=(FOVBoundaryVectors[0]-FOVBoundaryVectors[3])/samples[0]  
-        except spice.SpiceIDCODENOTFOUND as message:
-            txt=f"""
-            Spice ID INSTRUMENT CODE NOT FOUND in spice.getfov
-            Correct Products or Timeline
-            {message}
-            """
-            console.print(Panel(txt, title="ERROR",border_style="red",title_align="left"))      
+        # MICHELE: getfov protetto: un errore SPICE viene riportato (funzione e motivo) e SOIM si
+        #   ferma in modo pulito; prima l'errore veniva solo stampato e il codice andava in crash
+        #   subito dopo
+        # Read FoV (a SPICE failure is reported and stops the run cleanly)       # ← NUOVO
+        [fovshape_, fr, Bor, NumBoundaryV, FOVBoundaryVectors] = spice_call(     # ← NUOVO
+            spice.getfov, idinstr, 5, context=f"FoV of {current_ins} (ID {idinstr})"  # ← NUOVO
+        )                                                                        # ← NUOVO
+        # we assume                                                              # ← NUOVO
+        #   3      -------> vw   0                                               # ← NUOVO
+        #                        ^                                               # ← NUOVO
+        #                        |vh                                             # ← NUOVO
+        #                                                                        # ← NUOVO
+        #   2                    1                                               # ← NUOVO
+        #                                                                        # ← NUOVO
+        #  where vh represent the line of the detector                           # ← NUOVO
+        #        vw represent the line of the detector                           # ← NUOVO
+        vh_pix=(FOVBoundaryVectors[0]-FOVBoundaryVectors[1])/lines[0]            # ← NUOVO
+        vw_pix=(FOVBoundaryVectors[0]-FOVBoundaryVectors[3])/samples[0]          # ← NUOVO
 
         first_ins=True
+        # MICHELE: True solo per la prima timeline dello strumento (intestazioni del file)
+        first_tl=True                                                            # ← NUOVO
 
         for tl in Timelines:
             tl.print(log_file)
@@ -301,6 +328,8 @@ def SOIM_simulation(Timelines:list,nowstr,Scenario,Products,PATH_RESULTS,MERGE_T
                     )
                     for start in range(0, len(tl.t), 4096)
                 ]
+                # MICHELE: righe della sola timeline corrente (prima si sommavano tra timeline)
+                risINS = []                                                      # ← NUOVO
                 Aquisitions = []
                 counters = [0] * 6
                 for index, block in enumerate(blocks):
@@ -310,69 +339,67 @@ def SOIM_simulation(Timelines:list,nowstr,Scenario,Products,PATH_RESULTS,MERGE_T
                         titles1, titles2, titles3, print_c, print_s, START_CORNERS, STEP_CORNERS = metadata
                     risINS.extend(rows)
                     counters = [left + right for left, right in zip(counters, block_counters)]
-        first_ins=False
-                
-        title_cols1.extend(titles1)
-        title_cols2.extend(titles2)
-        title_cols3.extend(titles3)
-        BORENOTFOUND, BOREINSUFFIC, SBNANOTFOUND, SBNAINSUFFIC, CORNNOTFOUND, CORNINSUFFIC = counters
-            
+            # MICHELE: blocco riportato DENTRO il ciclo 'for tl' (dal commit 132e3d6 era fuori:
+            #   veniva eseguito una sola volta e salvava solo l'ultima orbita in CSV e SHP).
+            #   Intestazioni e maschere di stampa vengono aggiunte solo per la prima timeline.
+            if first_tl:                                                         # ← NUOVO
+                title_cols1.extend(titles1)                                      # ← NUOVO
+                title_cols2.extend(titles2)                                      # ← NUOVO
+                title_cols3.extend(titles3)                                      # ← NUOVO
+                print_csv.extend(print_c)                                        # ← NUOVO
+                print_shp.extend(print_s)                                        # ← NUOVO
+            BORENOTFOUND, BOREINSUFFIC, SBNANOTFOUND, SBNAINSUFFIC, CORNNOTFOUND, CORNINSUFFIC = counters  # ← NUOVO
+            # MICHELE: righe della sola timeline corrente (prima si accumulavano in orizzontale)
+            risTIME = risINS                                                     # ← NUOVO
 
-        risTIME=appendHOR(risTIME,risINS)
-        print_csv.extend(print_c)
-        print_shp.extend(print_s)
+            if (BORENOTFOUND>0):                                                 # ← NUOVO
+                wprint(':Spice NOT FOUND point in sincpt BORE ['+str(BORENOTFOUND)+']')  # ← NUOVO
+            if (BOREINSUFFIC>0):                                                 # ← NUOVO
+                wprint(':Spice INSUFFICIENT EFF in sincpt BORE ['+str(BOREINSUFFIC)+']')  # ← NUOVO
+            if (SBNANOTFOUND>0):                                                 # ← NUOVO
+                wprint(':Spice NOT FOUND point in SUBNAD ['+str(SBNANOTFOUND)+']')  # ← NUOVO
+            if (SBNAINSUFFIC>0):                                                 # ← NUOVO
+                wprint(':Spice INSUFFICIENT EFF in SUBNAD ['+str(SBNAINSUFFIC)+']')  # ← NUOVO
+            if (CORNNOTFOUND>0):                                                 # ← NUOVO
+                wprint(':Spice NOT FOUND point in sincpt CORNER ['+str(CORNNOTFOUND)+']')  # ← NUOVO
+            if (CORNINSUFFIC>0):                                                 # ← NUOVO
+                wprint(':Spice NOT FOUND point in sincpt CORNER ['+str(CORNINSUFFIC)+']')  # ← NUOVO
 
-        if (BORENOTFOUND>0):
-            wprint(':Spice NOT FOUND point in sincpt BORE ['+str(BORENOTFOUND)+']')
-        if (BOREINSUFFIC>0):
-            wprint(':Spice INSUFFICIENT EFF in sincpt BORE ['+str(BOREINSUFFIC)+']')
-        if (SBNANOTFOUND>0):
-            wprint(':Spice NOT FOUND point in SUBNAD ['+str(SBNANOTFOUND)+']')
-        if (SBNAINSUFFIC>0):
-            wprint(':Spice INSUFFICIENT EFF in SUBNAD ['+str(SBNAINSUFFIC)+']')
-        if (CORNNOTFOUND>0):
-            wprint(':Spice NOT FOUND point in sincpt CORNER ['+str(CORNNOTFOUND)+']')
-        if (CORNINSUFFIC>0):
-            wprint(':Spice NOT FOUND point in sincpt CORNER ['+str(CORNINSUFFIC)+']')
-        lprint('# Ended  Instrument:'+current_ins+"->" +
-            str(idinstr)+"\n\n\n", log_file)
+            if (not MERGE_TIMELINES):                                            # ← NUOVO
+            #Save CSV file 
+                if (CSV_FILE):                                                   # ← NUOVO
+                    namefile=Path(PATH_RESULTS).joinpath(f"{current_ins}_{str(ntimeline)}_{tl.tostring()}.csv")  # ← NUOVO
+                    console.print(f"{MSG.INFO} Writing CSV file MERGE_TIMELINES=false")  # ← NUOVO
+                    tl.write2file(namefile,title_cols1,title_cols2,title_cols3,risTIME,log_file=log_file,print_csv=print_csv)  # ← NUOVO
 
-       
-                #End instrument---------------------------------- 
-            
-            
-        if (not MERGE_TIMELINES):
-        #Save CSV file 
-            if (CSV_FILE):
-                namefile=Path(PATH_RESULTS).joinpath(f"{current_ins}_{str(ntimeline)}_{tl.tostring()}.csv")
-                console.print(f"{MSG.INFO} Writing CSV file MERGE_TIMELINES=false")
-                tl.write2file(namefile,title_cols1,title_cols2,title_cols3,risTIME,log_file=log_file,print_csv=print_csv)
-            
+                if (SHAPE_FILE):                                                 # ← NUOVO
+                    # Create an empty geopandas GeoDataFrame
+                    console.print(f"{MSG.INFO} Writing SHP file MERGE_TIMELINES=false ")  # ← NUOVO
+                    namefile = Path(PATH_RESULTS).joinpath(                      # ← NUOVO
+                        f"timeline_{str(ntimeline)}_{tl.tostring()}.shp")        # ← NUOVO
+                    writeShapeFile(namefile,title_cols1,title_cols2,title_cols3,risTIME,START_CORNERS,STEP_CORNERS,log_file=log_file,print_shp=print_shp)  # ← NUOVO
+            else:                                                                # ← NUOVO
+                # MICHELE: accumula le righe e le acquisizioni di ogni timeline/orbita
+                risTOT.extend(risTIME)                                           # ← NUOVO
+                AcquisitionsTOT.extend(Aquisitions)                              # ← NUOVO
+            firstimeline=False                                                   # ← NUOVO
+            first_tl=False                                                       # ← NUOVO
+            ntimeline=ntimeline+1                                                # ← NUOVO
 
-            if (SHAPE_FILE):        
-                # Create an empty geopandas GeoDataFrame
-                console.print(f"{MSG.INFO} Writing SHP file MERGE_TIMELINES=false ")
-                namefile = Path(PATH_RESULTS).joinpath(
-                    f"timeline_{str(ntimeline)}_{tl.tostring()}.shp")
-                writeShapeFile(namefile,title_cols1,title_cols2,title_cols3,risTIME,START_CORNERS,STEP_CORNERS,log_file=log_file,print_shp=print_shp)
-            #  writeShapeFile(Aquisitions, namefile,listprod,log_file)
-        else:
-            if (firstimeline):
-                risTOT=risTIME
-                AcquisitionsTOT=Aquisitions
-                firstimeline=False
-            else:
-                risTOT.extend(risTIME)
-                for acq in Aquisitions:
-                    AcquisitionsTOT.append(acq)
-        ntimeline=ntimeline+1
+        # MICHELE: fine del ciclo sulle timeline dello strumento
+        lprint('# Ended  Instrument:'+current_ins+"->" +                         # ← NUOVO
+            str(idinstr)+"\n\n\n", log_file)                                     # ← NUOVO
 
 
 
-        if (ANTI_MERIDAN):
-            AcquisitionsTOT_FIN=antimeridian_claening(AcquisitionsTOT)  
-        else:
-            AcquisitionsTOT_FIN=AcquisitionsTOT
+        # MICHELE: antimeridian_claening disattivata: andava sempre in crash ('Aquisition' object
+        #   is not subscriptable) e il suo risultato AcquisitionsTOT_FIN non viene usato; la
+        #   correzione dell'antimeridiano per lo shapefile la fa gia' writeShapeFile
+        # if (ANTI_MERIDAN):
+        #     AcquisitionsTOT_FIN=antimeridian_claening(AcquisitionsTOT)
+        # else:
+        #     AcquisitionsTOT_FIN=AcquisitionsTOT
+        AcquisitionsTOT_FIN=AcquisitionsTOT                                      # ← NUOVO
         
         if (MERGE_TIMELINES):
             #Save CSV file 
@@ -443,34 +470,35 @@ def SOIM_simulationFOOTPRINT(Timelines:list,Scenario,Products,PATH_RESULTS,log_f
             listprod=listproducts(ins,Products)
             idinstr=Scenario['Instruments'][ins]
             lprint('# Starting  Instrument:'+ins+"->"+str(idinstr),log_file)
-            samples=spice.gdpool('INS'+str(idinstr)+'_PIXEL_SAMPLES', 0, 1 )
-            lines=spice.gdpool('INS'+str(idinstr)+'_PIXEL_LINES', 0, 1 )
+            # MICHELE: gdpool protetto: errore SPICE riportato (funzione e motivo), poi uscita
+            #   pulita
+            samples = spice_call(                                                # ← NUOVO
+                spice.gdpool, f"INS{idinstr}_PIXEL_SAMPLES", 0, 1,               # ← NUOVO
+                context=f"kernel variable INS{idinstr}_PIXEL_SAMPLES of {ins}",  # ← NUOVO
+            )                                                                    # ← NUOVO
+            lines = spice_call(                                                  # ← NUOVO
+                spice.gdpool, f"INS{idinstr}_PIXEL_LINES", 0, 1,                 # ← NUOVO
+                context=f"kernel variable INS{idinstr}_PIXEL_LINES of {ins}",    # ← NUOVO
+            )                                                                    # ← NUOVO
 
-            try:
-                    [fovshape_, fr, Bor, NumBoundaryV, FOVBoundaryVectors]=spice.getfov(idinstr,5) # Read FoV
-                    # we assume
-                    #   3      -------> vw   0
-                    #                        ^
-                    #                        |vh
-                    #
-                    #   2                    1 
-                    #
-                    #  where vh represent the line of the detector
-                    #        vw represent the line of the detector
-                    vh_pix=(FOVBoundaryVectors[0]-FOVBoundaryVectors[1])/lines[0]
-                    vw_pix=(FOVBoundaryVectors[0]-FOVBoundaryVectors[3])/samples[0]
-
-            except spice.SpiceIDCODENOTFOUND as message:
-                txt=f"""
-                Spice ID INSTRUMENT CODE NOT FOUND in spice.getfov
-                Correct Products or Timeline
-                {message}
-                """
-                console.print(Panel(txt, title="ERROR",border_style="red",title_align="left"))
-                # eprint("Spice ID INSTRUMENT CODE NOT FOUND in spice.getfov")
-                # eprint("Correct Products or Timeline")
-                # eprint(str(message))
-                # soimExit(error=True)
+            # MICHELE: getfov protetto: un errore SPICE viene riportato (funzione e motivo) e SOIM
+            #   si ferma in modo pulito; prima l'errore veniva solo stampato e il codice andava in
+            #   crash subito dopo
+            # Read FoV (a SPICE failure is reported and stops the run cleanly)   # ← NUOVO
+            [fovshape_, fr, Bor, NumBoundaryV, FOVBoundaryVectors] = spice_call( # ← NUOVO
+                spice.getfov, idinstr, 5, context=f"FoV of {ins} (ID {idinstr})" # ← NUOVO
+            )                                                                    # ← NUOVO
+            # we assume                                                          # ← NUOVO
+            #   3      -------> vw   0                                           # ← NUOVO
+            #                        ^                                           # ← NUOVO
+            #                        |vh                                         # ← NUOVO
+            #                                                                    # ← NUOVO
+            #   2                    1                                           # ← NUOVO
+            #                                                                    # ← NUOVO
+            #  where vh represent the line of the detector                       # ← NUOVO
+            #        vw represent the line of the detector                       # ← NUOVO
+            vh_pix=(FOVBoundaryVectors[0]-FOVBoundaryVectors[1])/lines[0]        # ← NUOVO
+            vw_pix=(FOVBoundaryVectors[0]-FOVBoundaryVectors[3])/samples[0]      # ← NUOVO
 
 
             n_p=1
@@ -523,7 +551,9 @@ def SOIM_simulationFOOTPRINT(Timelines:list,Scenario,Products,PATH_RESULTS,log_f
                         title_cols1.extend(['Time'])
                         title_cols2.extend(['J2000'])
                         title_cols3.extend(['[s]'])
-                    risET.extend([spice.et2utc(et, 'ISOC', 6)])                
+                    # MICHELE: et2utc protetto: se fallisce l'errore viene riportato e la colonna
+                    #   contiene 'ET <valore>'
+                    risET.extend([safe_et2utc(et, 'ISOC', 6, context=ins)])      # ← NUOVO
                     risET.extend([str(et)]) 
                     risET.extend(str(acq.norbit))                  
 
@@ -542,7 +572,10 @@ def SOIM_simulationFOOTPRINT(Timelines:list,Scenario,Products,PATH_RESULTS,log_f
                                 CORNNOTFOUND=CORNNOTFOUND+1
                                 point=[0,0,0] 
                                 found=False
-                            except spice.SpiceSPKINSUFFDATA as message:
+                            # MICHELE: ogni altro errore SPICE di sincpt viene riportato (funzione e
+                            #   motivo) e si prosegue senza un punto valido (NaN)
+                            except SpiceyError as error:                         # ← NUOVO
+                                report_spice_error("sincpt", error, epoch_context(ins, et))  # ← NUOVO
                                 CORNINSUFFIC=CORNINSUFFIC+1; 
                                 point=[0,0,0] 
                                 found=False

@@ -7,4 +7,4 @@ project_list = "project_list.yml"
 # Replace this path with your local SPICE metakernel. Remove this setting to use
 # the latest BepiColombo MPO metakernel from ESA.
 
-metakernel = "/Users/michelezusi/Documents/Progetti/SIMBIO-SYS/kernels/mk/bc_plan.tm"
+metakernel = "/Users/michelezusi/Documents/Progetti/SIMBIO-SYS/bepicolombo/kernels/mk/bc_nadir.tm"

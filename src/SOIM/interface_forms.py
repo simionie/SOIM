@@ -7,6 +7,10 @@ import re
 
 import yaml
 from spiceypy import tparse
+# MICHELE: import per la gestione degli errori SPICE (modulo lib/spice_errors.py)
+from spiceypy.utils.exceptions import SpiceyError                                # ← NUOVO
+
+from SOIM.lib.spice_errors import report_spice_error                             # ← NUOVO
 
 SCENARIO_DEFAULTS = {
     "ShapeSinc": "Ellipsoid",
@@ -25,7 +29,13 @@ def utc_order(value):
     # TPARSE assumes every day has 86400 seconds. Place a leap second
     # after second 59 of its minute and before the next minute.
     adjusted, leap_second = re.subn(r"(\d{2}:\d{2}):60(?!\d)", r"\1:59", value)
-    seconds, error = tparse(adjusted)
+    # MICHELE: tparse protetto: un errore SPICE viene riportato (funzione e motivo) e la data e'
+    #   considerata non valida
+    try:                                                                         # ← NUOVO
+        seconds, error = tparse(adjusted)                                        # ← NUOVO
+    except SpiceyError as spice_error:                                           # ← NUOVO
+        report_spice_error("tparse", spice_error, f"UTC string '{value}'", once=False)  # ← NUOVO
+        return None                                                              # ← NUOVO
     if error:
         return None
     whole_second = math.floor(seconds)

@@ -9,10 +9,12 @@ from numpy import linalg as LA
 
 # from rich.panel import Panel
 # from shapely.geometry import Point, Polygon
-from spiceypy.utils.exceptions import SpiceNOFRAMECONNECT, SpiceSPKINSUFFDATA
+# MICHELE: import per la gestione degli errori SPICE (modulo lib/spice_errors.py)
+from spiceypy.utils.exceptions import SpiceNOFRAMECONNECT, SpiceyError           # ← NUOVO
 
 from SOIM.lib.classes import Aquisition, Product, Timeline  ,find_first_sunset_index,func_dayside,func_dayside_plus_inc
 from SOIM.lib.console import console
+from SOIM.lib.spice_errors import epoch_context, report_spice_error, safe_et2utc # ← NUOVO
 
 # from SOIM.lib.IO_functions import writeShapeFile
 from SOIM.lib.utility import (
@@ -94,8 +96,13 @@ def evalTimeline(tl,ins,FOVBoundaryVectors,listprod,Scenario, fr, Bor,vh_pix,vw_
                     point_bor= [0,0,0]
                     found=False
                 except SpiceNOFRAMECONNECT as error:
-                    raise missing_attitude_error(ins, fr, et) from error
-                except SpiceSPKINSUFFDATA as message:
+                    # MICHELE: assetto mancante (CK/SCLK): il messaggio indica anche la funzione
+                    #   SPICE fallita; arresto controllato come prima
+                    raise missing_attitude_error(ins, fr, et, "sincpt", error) from error  # ← NUOVO
+                # MICHELE: ogni altro errore SPICE di sincpt (boresight) viene riportato (funzione e
+                #   motivo) e si prosegue senza un punto valido (NaN)
+                except SpiceyError as error:                                     # ← NUOVO
+                    report_spice_error("sincpt", error, epoch_context(ins, et))  # ← NUOVO
                     BOREINSUFFIC=BOREINSUFFIC+1
                     point_bor=[0,0,0] 
                     found=False
@@ -136,7 +143,10 @@ def evalTimeline(tl,ins,FOVBoundaryVectors,listprod,Scenario, fr, Bor,vh_pix,vw_
                     SBNANOTFOUND=SBNANOTFOUND+1
                     point= [0,0,0]  
                     found=False
-                except SpiceSPKINSUFFDATA as message:
+                # MICHELE: ogni altro errore SPICE di subpnt viene riportato (funzione e motivo) e
+                #   si prosegue senza un punto valido (NaN)
+                except SpiceyError as error:                                     # ← NUOVO
+                    report_spice_error("subpnt", error, epoch_context(ins, et))  # ← NUOVO
                     SBNAINSUFFIC=SBNAINSUFFIC+1
                     point=[0,0,0] 
                     found=False   
@@ -163,8 +173,13 @@ def evalTimeline(tl,ins,FOVBoundaryVectors,listprod,Scenario, fr, Bor,vh_pix,vw_
                         point=[0,0,0] 
                         found=False
                     except SpiceNOFRAMECONNECT as error:
-                        raise missing_attitude_error(ins, fr, et) from error
-                    except SpiceSPKINSUFFDATA as message:
+                        # MICHELE: assetto mancante (CK/SCLK): il messaggio indica anche la funzione
+                        #   SPICE fallita; arresto controllato come prima
+                        raise missing_attitude_error(ins, fr, et, "sincpt", error) from error  # ← NUOVO
+                    # MICHELE: ogni altro errore SPICE di sincpt (corners) viene riportato (funzione
+                    #   e motivo) e si prosegue senza un punto valido (NaN)
+                    except SpiceyError as error:                                 # ← NUOVO
+                        report_spice_error("sincpt", error, epoch_context(ins, et))  # ← NUOVO
                         CORNINSUFFIC=CORNINSUFFIC+1; 
                         point=[0,0,0] 
                         found=False
@@ -230,11 +245,16 @@ def evalTimeline(tl,ins,FOVBoundaryVectors,listprod,Scenario, fr, Bor,vh_pix,vw_
                     except spice.NotFoundError:
                         CORNNOTFOUND += 1
                         pixel_offsets = ([0, 0, 0], [0, 0, 0], False)
-                    except SpiceSPKINSUFFDATA:
+                    except SpiceNOFRAMECONNECT as error:                         # ← NUOVO
+                        # MICHELE: assetto mancante (CK/SCLK): il messaggio indica anche la funzione
+                        #   SPICE fallita; arresto controllato come prima
+                        raise missing_attitude_error(ins, fr, et, "sincpt", error) from error  # ← NUOVO
+                    # MICHELE: ogni altro errore SPICE di sincpt (pixel) viene riportato (funzione e
+                    #   motivo) e si prosegue senza un punto valido (NaN)
+                    except SpiceyError as error:                                 # ← NUOVO
+                        report_spice_error("sincpt", error, epoch_context(ins, et))  # ← NUOVO
                         CORNINSUFFIC += 1
                         pixel_offsets = ([0, 0, 0], [0, 0, 0], False)
-                    except SpiceNOFRAMECONNECT as error:
-                        raise missing_attitude_error(ins, fr, et) from error
 
                 dpoint_h, dpoint_w, pixel_found = pixel_offsets
                 if p.pog:
@@ -251,11 +271,16 @@ def evalTimeline(tl,ins,FOVBoundaryVectors,listprod,Scenario, fr, Bor,vh_pix,vw_
                     except spice.NotFoundError:
                         BORENOTFOUND += 1
                         point_bor_old = [0, 0, 0]
-                    except SpiceSPKINSUFFDATA:
+                    except SpiceNOFRAMECONNECT as error:                         # ← NUOVO
+                        # MICHELE: assetto mancante (CK/SCLK): il messaggio indica anche la funzione
+                        #   SPICE fallita; arresto controllato come prima
+                        raise missing_attitude_error(ins, fr, et - tvel, "sincpt", error) from error  # ← NUOVO
+                    # MICHELE: ogni altro errore SPICE di sincpt (velocita') viene riportato
+                    #   (funzione e motivo) e si prosegue senza un punto valido (NaN)
+                    except SpiceyError as error:                                 # ← NUOVO
+                        report_spice_error("sincpt", error, epoch_context(ins, et - tvel))  # ← NUOVO
                         BOREINSUFFIC += 1
                         point_bor_old = [0, 0, 0]
-                    except SpiceNOFRAMECONNECT as error:
-                        raise missing_attitude_error(ins, fr, et - tvel) from error
 
                     velocity_inputs = [
                         np.linalg.norm([point - point_bor_old[i] for i, point in enumerate(point_bor)]) / tvel,
@@ -281,7 +306,10 @@ def evalTimeline(tl,ins,FOVBoundaryVectors,listprod,Scenario, fr, Bor,vh_pix,vw_
                     SUBSOLARNOTFOUND=SUBSOLARNOTFOUND+1
                     point_ss= [0,0,0]
                     found=False
-                except SpiceSPKINSUFFDATA as message:
+                # MICHELE: ogni altro errore SPICE di subsol viene riportato (funzione e motivo) e
+                #   si prosegue senza un punto valido (NaN)
+                except SpiceyError as error:                                     # ← NUOVO
+                    report_spice_error("subsol", error, epoch_context(ins, et))  # ← NUOVO
                     SUBSOLARNOTFOUND=SUBSOLARNOTFOUND+1
                     point_ss=[0,0,0] 
                     found=False
@@ -344,7 +372,9 @@ def convert_Acqs2TabData(Aquisitions,title_cols1,title_cols2,title_cols3,listpro
                 print_s.extend([True])
 
                 column=column+3
-            risET.extend([spice.et2utc(et, 'ISOC', 6)])                
+            # MICHELE: et2utc protetto: se fallisce l'errore viene riportato e la colonna contiene
+            #   'ET <valore>'
+            risET.extend([safe_et2utc(et, 'ISOC', 6, context=ins)])              # ← NUOVO
             risET.extend([str(et)])
             risET.extend([str(acq.norbit)])
 
@@ -533,18 +563,40 @@ def convert_Acqs2TabData(Aquisitions,title_cols1,title_cols2,title_cols3,listpro
 
 
 
+# MICHELE: valore di default della GM solare (prima era scritto dentro la funzione)
+SUN_GM_DEFAULT = 132712440041.9394                                               # ← NUOVO
+
+
 def solar_gravitational_parameter():
     try:
         return float(spice.bodvrd("SUN", "GM", 1)[1][0])
-    except Exception:
-        return 132712440041.9394
+    # MICHELE: bodvrd: l'errore SPICE viene riportato come avviso e si usa il default (prima era
+    #   ignorato in silenzio)
+    except SpiceyError as error:                                                 # ← NUOVO
+        report_spice_error(                                                      # ← NUOVO
+            "bodvrd", error, f"SUN GM, using default {SUN_GM_DEFAULT} km^3/s^2", # ← NUOVO
+            warning=True,                                                        # ← NUOVO
+        )                                                                        # ← NUOVO
+        return SUN_GM_DEFAULT                                                    # ← NUOVO
 
 
 def mercury_true_anomaly(et: float, *, sun_gm=None) -> float:
-    """Return Mercury's heliocentric true anomaly in degrees at ``et``."""
-    state, _lt = spice.spkezr("MERCURY", et, "ECLIPJ2000", "NONE", "SUN")
+    """Return Mercury's heliocentric true anomaly in degrees at ``et``.
+
+    If SPICE fails the error is reported and NaN is returned.
+    """                                                                          # ← NUOVO
+    # MICHELE: spkezr/oscltx protetti: errore SPICE riportato (funzione e motivo), la MTA vale NaN
+    try:                                                                         # ← NUOVO
+        state, _lt = spice.spkezr("MERCURY", et, "ECLIPJ2000", "NONE", "SUN")    # ← NUOVO
+    except SpiceyError as error:                                                 # ← NUOVO
+        report_spice_error("spkezr", error, epoch_context("MERCURY", et))        # ← NUOVO
+        return math.nan                                                          # ← NUOVO
     if sun_gm is None:
         sun_gm = solar_gravitational_parameter()
-    elts = spice.oscltx(state, et, sun_gm)
+    try:                                                                         # ← NUOVO
+        elts = spice.oscltx(state, et, sun_gm)                                   # ← NUOVO
+    except SpiceyError as error:                                                 # ← NUOVO
+        report_spice_error("oscltx", error, epoch_context("MERCURY", et))        # ← NUOVO
+        return math.nan                                                          # ← NUOVO
     return math.degrees(elts[8]) % 360.0
 

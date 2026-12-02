@@ -167,7 +167,9 @@ def test_single_project_dispatches_kernel_and_project(monkeypatch, tmp_path, wor
         (workers, "a.tm", None),
         (
             ("sample", tmp_path, tmp_path / "out", False),
-            {"executor": executor, "workers": workers},
+            # MICHELE: main riceve anche la lista dei progetti (scritta nel log del terminale)
+            {"executor": executor, "workers": workers,                           # ← NUOVO
+             "projects": {"sample": str(tmp_path)}},                              # ← NUOVO
         ),
     ]
 

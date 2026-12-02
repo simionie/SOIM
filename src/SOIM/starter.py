@@ -72,9 +72,10 @@ def main(project, name, config, metakernel, kernel_folder, dayside, workers):
     # MICHELE: suppress=True perché la console non è ancora rediretta sul file
     log_folder = checkPrjFolder(name, project, "logs", True)            # ← NUOVO
     folder_name = Path(project).name
-    log_file = log_folder / f"SOIM_log_{folder_name}{time.strftime('%Y%m%d-%H%M%S')}.txt"
-    # MICHELE: secondo file di log per l'output del terminale
-    terminal_log = log_folder / "terminal-log.txt"                      # ← NUOVO
+    # MICHELE: file di log con estensione .log invece di .txt
+    log_file = log_folder / f"SOIM_log_{folder_name}{time.strftime('%Y%m%d-%H%M%S')}.log"  # ← NUOVO
+    # MICHELE: secondo file di log per l'output del terminale (estensione .log invece di .txt)
+    terminal_log = log_folder / "terminal-log.log"                      # ← NUOVO
     with open(terminal_log, "w", encoding="utf-8") as terminal_fh:      # ← NUOVO
         console.file = terminal_fh                                      # ← NUOVO
         try:                                                            # ← NUOVO

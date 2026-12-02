@@ -13,6 +13,9 @@ import geopandas as gpd
 import polars as _pl
 import rich_click as click
 import spiceypy as spice
+
+# MICHELE: import per la gestione degli errori SPICE (modulo lib/spice_errors.py)
+from SOIM.lib.spice_errors import SpiceCallError, spice_call                     # ← NUOVO
 import yaml
 from rich.panel import Panel
 from shapely.geometry import Point, Polygon
@@ -112,12 +115,16 @@ def checkPathFile(name,PATHFILE):
              console.print(f"{MSG.INFO} SPICE TM found")
              console.print(f"{MSG.INFO} "+dic['SPICE'])
              console.print(f"{MSG.INFO} Furnshing MetaKernel")
-             spice.kclear()
+             # MICHELE: kclear/furnsh protetti: l'errore SPICE viene riportato con funzione e motivo
+             #   (prima solo 'Kernel Error')
              try:
-                 spice.furnsh(dic['SPICE'])
-             except Exception as e:
-                 console.print("Kernel Error")
-                 console.print(e)
+                 spice_call(spice.kclear, context="unloading previous kernels")  # ← NUOVO
+                 spice_call(                                                     # ← NUOVO
+                     spice.furnsh, dic['SPICE'],                                 # ← NUOVO
+                     context=f"loading metakernel {dic['SPICE']}",               # ← NUOVO
+                 )                                                               # ← NUOVO
+             except SpiceCallError:                                              # ← NUOVO
+                 # Already reported on the console with function and reason.     # ← NUOVO
                  soimExit(error=True)
              console.print(' done.')
      return True

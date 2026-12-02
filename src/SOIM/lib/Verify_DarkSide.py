@@ -7,14 +7,12 @@ import rich_click as click
 import spiceypy as spice
 from rich.panel import Panel
 from shapely.geometry import Point, Polygon
-from spiceypy.utils.exceptions import (
-    SpiceIDCODENOTFOUND,
-    SpiceNOFRAMECONNECT,
-    SpiceSPKINSUFFDATA,
-)
+# MICHELE: import per la gestione degli errori SPICE (modulo lib/spice_errors.py)
+from spiceypy.utils.exceptions import SpiceNOFRAMECONNECT, SpiceyError           # ← NUOVO
 
 from SOIM.lib.classes import Aquisition, Product, Timeline, listproducts
 from SOIM.lib.console import console
+from SOIM.lib.spice_errors import epoch_context, report_spice_error, spice_call  # ← NUOVO
 from SOIM.lib.utility import (appendHOR, eprint, lprint, missing_attitude_error, print_dic, soimExit,
                               wprint)
 
@@ -44,33 +42,35 @@ def Verify_DarkSide(Timelines,Scenario,Products,SEC_OF_OVERSAMPLING,log_file):
         for ins in tl.instr:  
             idinstr=Scenario['Instruments'][ins]
             lprint('# Starting  Instrument:'+ins+"->"+str(idinstr), log_file)
-            samples=spice.gdpool('INS'+str(idinstr)+'_PIXEL_SAMPLES', 0, 1 )
-            lines=spice.gdpool('INS'+str(idinstr)+'_PIXEL_LINES', 0, 1 )
+            # MICHELE: gdpool protetto: errore SPICE riportato (funzione e motivo), poi uscita
+            #   pulita
+            samples = spice_call(                                                # ← NUOVO
+                spice.gdpool, f"INS{idinstr}_PIXEL_SAMPLES", 0, 1,               # ← NUOVO
+                context=f"kernel variable INS{idinstr}_PIXEL_SAMPLES of {ins}",  # ← NUOVO
+            )                                                                    # ← NUOVO
+            lines = spice_call(                                                  # ← NUOVO
+                spice.gdpool, f"INS{idinstr}_PIXEL_LINES", 0, 1,                 # ← NUOVO
+                context=f"kernel variable INS{idinstr}_PIXEL_LINES of {ins}",    # ← NUOVO
+            )                                                                    # ← NUOVO
             #Fake product to define incindence angle
             p=Product(idinstr, 'Boresight', 'LRIEP', '33888',False) 
             p.addScenario(Scenario)
-            try:
-                [fovshape_, fr, Bor, NumBoundaryV, FOVBoundaryVectors]=spice.getfov(idinstr,5) # Read FoV
-                # we assume
-                #   3      -------> vw   0
-                #                        ^
-                #                        |vh
-                #
-                #   2                    1 
-                #
-                #  where vh represent the line of the detector
-                #        vw represent the line of the detector
-            except SpiceIDCODENOTFOUND as message:
-                txt=f"""
-                Spice ID INSTRUMENT CODE NOT FOUND in spice.getfov
-                Correct Products or Timeline
-                {message}
-                """
-                console.print(Panel(txt, title="ERROR",border_style="red",title_align="left"))
-                # eprint("Spice ID INSTRUMENT CODE NOT FOUND in spice.getfov")
-                # eprint("Correct Products or Timeline")
-                # eprint(str(message))
-                # soimExit(error=True)
+            # MICHELE: getfov protetto: un errore SPICE viene riportato (funzione e motivo) e SOIM
+            #   si ferma in modo pulito; prima l'errore veniva solo stampato e il codice andava in
+            #   crash subito dopo
+            # Read FoV (a SPICE failure is reported and stops the run cleanly)   # ← NUOVO
+            [fovshape_, fr, Bor, NumBoundaryV, FOVBoundaryVectors] = spice_call( # ← NUOVO
+                spice.getfov, idinstr, 5, context=f"FoV of {ins} (ID {idinstr})" # ← NUOVO
+            )                                                                    # ← NUOVO
+            # we assume                                                          # ← NUOVO
+            #   3      -------> vw   0                                           # ← NUOVO
+            #                        ^                                           # ← NUOVO
+            #                        |vh                                         # ← NUOVO
+            #                                                                    # ← NUOVO
+            #   2                    1                                           # ← NUOVO
+            #                                                                    # ← NUOVO
+            #  where vh represent the line of the detector                       # ← NUOVO
+            #        vw represent the line of the detector                       # ← NUOVO
             BORENOTFOUND=0
             BOREINSUFFIC=0
 
@@ -95,8 +95,13 @@ def Verify_DarkSide(Timelines,Scenario,Products,SEC_OF_OVERSAMPLING,log_file):
                     point_bor= [0,0,0]
                     found=False
                 except SpiceNOFRAMECONNECT as error:
-                    raise missing_attitude_error(ins, fr, et) from error
-                except SpiceSPKINSUFFDATA as message:
+                    # MICHELE: assetto mancante (CK/SCLK): il messaggio indica anche la funzione
+                    #   SPICE fallita; arresto controllato come prima
+                    raise missing_attitude_error(ins, fr, et, "sincpt", error) from error  # ← NUOVO
+                # MICHELE: ogni altro errore SPICE di sincpt viene riportato (funzione e motivo) e
+                #   si prosegue senza un punto valido (NaN)
+                except SpiceyError as error:                                     # ← NUOVO
+                    report_spice_error("sincpt", error, epoch_context(ins, et))  # ← NUOVO
                     BOREINSUFFIC=BOREINSUFFIC+1
                     point_bor=[0,0,0] 
                     found=False
@@ -108,20 +113,22 @@ def Verify_DarkSide(Timelines,Scenario,Products,SEC_OF_OVERSAMPLING,log_file):
                         INDAY=False
                     else:
                         INDAY=True
-                        starting_time=spice.et2utc(et, 'ISOC', 6)
+                        # MICHELE: et2utc protetto (anche nelle righe NUOVO seguenti): errore SPICE
+                        #   riportato, poi uscita pulita
+                        starting_time=spice_call(spice.et2utc, et, 'ISOC', 6)    # ← NUOVO
 
                 if (inc>=90)&(INDAY):
                     INDAY=False
-                    stop_time=spice.et2utc(et, 'ISOC', 6)
+                    stop_time=spice_call(spice.et2utc, et, 'ISOC', 6)            # ← NUOVO
                     tln=Timeline(starting_time, stop_time, tstep, tl.instr)
                     Timelines_DaySide.append(tln)
                 if (inc<90)&(1-INDAY):
-                    starting_time=spice.et2utc(et, 'ISOC', 6)
+                    starting_time=spice_call(spice.et2utc, et, 'ISOC', 6)        # ← NUOVO
                     stop_time=0
                     INDAY=True
                 first_et=False
             if (INDAY):
-                stop_time=spice.et2utc(time_sampled[-1], 'ISOC', 6)
+                stop_time=spice_call(spice.et2utc, time_sampled[-1], 'ISOC', 6)  # ← NUOVO
                 tln=Timeline(starting_time, stop_time, tstep, tl.instr)
                 Timelines_DaySide.append(tln)
 

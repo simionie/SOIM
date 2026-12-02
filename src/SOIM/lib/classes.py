@@ -5,12 +5,18 @@ from pathlib import Path
 
 import numpy as np
 import spiceypy as spice
+# MICHELE: import per la gestione degli errori SPICE (modulo lib/spice_errors.py)
+from spiceypy.utils.exceptions import NotFoundError, SpiceNOFRAMECONNECT, SpiceyError  # ← NUOVO
 from prettytable import PrettyTable
 from rich.table import Table
 
 from SOIM.lib.console import console
 from SOIM.lib.product_types import PRODUCT_BY_ALIAS
-from SOIM.lib.utility import eprint, lprint, pprint, print_dic, wprint
+# MICHELE: import per la gestione degli errori SPICE (modulo lib/spice_errors.py)
+from SOIM.lib.spice_errors import (                                              # ← NUOVO
+    SpiceCallError, epoch_context, report_spice_error, spice_call,               # ← NUOVO
+)                                                                                # ← NUOVO
+from SOIM.lib.utility import eprint, lprint, missing_attitude_error, pprint, print_dic, wprint  # ← NUOVO
 
 class instr:
     nameFk = ""
@@ -292,12 +298,20 @@ class Product:
         self.obs = s["Orbiter"]  # Orbiter
 
     def _body_position(self, body, et, positions):
-        if positions is None:
-            return spice.spkpos(body, et, self.tfr, self.lc, self.tar)[0]
+        """Position of ``body`` w.r.t. the target, or None if SPICE fails."""    # ← NUOVO
         key = (body, et, self.tfr, self.lc, self.tar)
-        if key not in positions:
-            positions[key] = spice.spkpos(*key)[0]
-        return positions[key]
+        # MICHELE: spkpos protetto: se fallisce l'errore viene riportato (funzione e motivo) e la
+        #   posizione vale None
+        if positions is not None and key in positions:                           # ← NUOVO
+            return positions[key]                                                # ← NUOVO
+        try:                                                                     # ← NUOVO
+            position = spice.spkpos(*key)[0]                                     # ← NUOVO
+        except SpiceyError as error:                                             # ← NUOVO
+            report_spice_error("spkpos", error, epoch_context(body, et))         # ← NUOVO
+            position = None                                                      # ← NUOVO
+        if positions is not None:                                                # ← NUOVO
+            positions[key] = position                                            # ← NUOVO
+        return position                                                          # ← NUOVO
 
     def surface_fields(self):
         """Parameter keys in mode order, including repeated fields for CSV export.
@@ -326,16 +340,30 @@ class Product:
         ris = []
         
         if found and ("L" in self.mode or "R" in self.mode):
-            ray, longitude, latitude = spice.reclat(point3D)
-            long = math.degrees(longitude)
-            lat = math.degrees(latitude)
+            # MICHELE: reclat protetto: errore SPICE riportato, il punto viene considerato non
+            #   valido (NaN)
+            try:                                                                 # ← NUOVO
+                ray, longitude, latitude = spice.reclat(point3D)                 # ← NUOVO
+            except SpiceyError as error:                                         # ← NUOVO
+                report_spice_error("reclat", error, epoch_context(self.obs, et)) # ← NUOVO
+                found = False                                                    # ← NUOVO
+            else:                                                                # ← NUOVO
+                long = math.degrees(longitude)                                   # ← NUOVO
+                lat = math.degrees(latitude)                                     # ← NUOVO
         if found and any(field in self.mode for field in "IEPN"):
-            _, _, phase, incidence, emission = spice.ilumin(
-                self.metSic, self.tar, et, self.tfr, self.lc, self.obs, point3D
-            )
-            pha = math.degrees(phase)
-            inc = math.degrees(incidence)
-            emi = math.degrees(emission)
+            # MICHELE: ilumin protetto: errore SPICE riportato, il punto viene considerato non
+            #   valido (NaN)
+            try:                                                                 # ← NUOVO
+                _, _, phase, incidence, emission = spice.ilumin(                 # ← NUOVO
+                    self.metSic, self.tar, et, self.tfr, self.lc, self.obs, point3D  # ← NUOVO
+                )                                                                # ← NUOVO
+            except SpiceyError as error:                                         # ← NUOVO
+                report_spice_error("ilumin", error, epoch_context(self.obs, et)) # ← NUOVO
+                found = False                                                    # ← NUOVO
+            else:                                                                # ← NUOVO
+                pha = math.degrees(phase)                                        # ← NUOVO
+                inc = math.degrees(incidence)                                    # ← NUOVO
+                emi = math.degrees(emission)                                     # ← NUOVO
         for c in self.mode:
             if c == "L":  # Lat Long
                 if found:
@@ -354,16 +382,22 @@ class Product:
                 if found:
                     # define position of obs respect target
                     position = self._body_position(self.obs, et, positions)
-                    dist = np.linalg.norm(point3D - position)
-                    ris.append(dist)
+                    # MICHELE: posizione non disponibile per un errore SPICE -> NaN
+                    if position is None:                                         # ← NUOVO
+                        ris.append(np.nan)                                       # ← NUOVO
+                    else:                                                        # ← NUOVO
+                        ris.append(np.linalg.norm(point3D - position))           # ← NUOVO
                 else:
                     ris.append(np.nan)
             if c == "S":  # Distance sun vs Observer
                 if found:
                     # define position of sun respect target
                     position = self._body_position("SUN", et, positions)
-                    dist = np.linalg.norm(point3D - position)
-                    ris.append(dist)
+                    # MICHELE: posizione non disponibile per un errore SPICE -> NaN
+                    if position is None:                                         # ← NUOVO
+                        ris.append(np.nan)                                       # ← NUOVO
+                    else:                                                        # ← NUOVO
+                        ris.append(np.linalg.norm(point3D - position))           # ← NUOVO
                 else:
                     ris.append(np.nan)
 
@@ -380,8 +414,11 @@ class Product:
             if c == "N":  # Distance sun vs Observer
                 if found:
                     posSun = self._body_position("SUN", et, positions)
-                    naz = get_NordAz(point3D, posSun, inc)
-                    ris.append(naz)
+                    # MICHELE: posizione non disponibile per un errore SPICE -> NaN
+                    if posSun is None:                                           # ← NUOVO
+                        ris.append(np.nan)                                       # ← NUOVO
+                    else:                                                        # ← NUOVO
+                        ris.append(get_NordAz(point3D, posSun, inc))             # ← NUOVO
                 else:
                     ris.append(np.nan)
 
@@ -876,24 +913,34 @@ class Timeline:
             self.t0 = float(starting_time)
             self.te = float(stop_time)
 
-            self.t0_str = spice.et2utc(self.t0, 'ISOC', 3)
-            self.te_str = spice.et2utc(self.te, 'ISOC', 3)
+            # MICHELE: et2utc protetto: errore SPICE riportato (funzione e motivo), poi uscita
+            #   pulita
+            self.t0_str = spice_call(                                            # ← NUOVO
+                spice.et2utc, self.t0, 'ISOC', 3, context="timeline start time"  # ← NUOVO
+            )                                                                    # ← NUOVO
+            self.te_str = spice_call(                                            # ← NUOVO
+                spice.et2utc, self.te, 'ISOC', 3, context="timeline stop time"   # ← NUOVO
+            )                                                                    # ← NUOVO
 
         else:
             self.t0_str = starting_time
             self.te_str = stop_time
 
+            # MICHELE: str2et protetto: l'errore SPICE viene riportato con funzione e motivo, poi si
+            #   esce come prima
+            # An invalid date is reported (SPICE function and reason) and        # ← NUOVO
+            # stops SOIM, as before.                                             # ← NUOVO
             try:
-                self.t0 = spice.str2et(starting_time)
-            except:
-                eprint("Starting Date in timeline is not correct:" + str(starting_time))
-                exit()
-
-            try:
-                self.te = spice.str2et(stop_time)
-            except:
-                eprint("Stop Date in timeline is not correct:" + str(stop_time))
-                exit()
+                self.t0 = spice_call(                                            # ← NUOVO
+                    spice.str2et, starting_time,                                 # ← NUOVO
+                    context=f"Starting Date in timeline is not correct: {starting_time}",  # ← NUOVO
+                )                                                                # ← NUOVO
+                self.te = spice_call(                                            # ← NUOVO
+                    spice.str2et, stop_time,                                     # ← NUOVO
+                    context=f"Stop Date in timeline is not correct: {stop_time}",  # ← NUOVO
+                )                                                                # ← NUOVO
+            except SpiceCallError:                                               # ← NUOVO
+                exit(1)                                                          # ← NUOVO
 
         self.dt = float(tstep)
         self.instr = instr_
@@ -980,9 +1027,15 @@ class Timeline:
         tfr_=Scenario["Target Frame"]
         lc_=Scenario["Light"]
         obs_=Scenario["Orbiter"]
-        ins_id = spice.bods2c(ins[index_ins])
+        # MICHELE: bods2c/getfov protetti: errore SPICE riportato (funzione e motivo), poi uscita
+        #   pulita
+        ins_id = spice_call(                                                     # ← NUOVO
+            spice.bods2c, ins[index_ins], context=f"instrument {ins[index_ins]}" # ← NUOVO
+        )                                                                        # ← NUOVO
 
-        [fovshape_, fr, Bor, NumBoundaryV, FOVBoundaryVectors]=spice.getfov(ins_id,5)
+        [fovshape_, fr, Bor, NumBoundaryV, FOVBoundaryVectors] = spice_call(     # ← NUOVO
+            spice.getfov, ins_id, 5, context=f"FoV of {ins[index_ins]} (ID {ins_id})"  # ← NUOVO
+        )                                                                        # ← NUOVO
         p=Product(ins[index_ins], "Boresight", "I", '0', False)
         p.addScenario(Scenario)
         net=1
@@ -1049,12 +1102,16 @@ def get_NordAz(x, posSun, solar):
 
     if solar >= 90:
         return np.nan
-    else:
-        radius, lon, lat = spice.reclat(x)
 
-        dlat = 0.001
-        dlon = 0.001
+    # MICHELE: reclat/latrec protetti: un errore SPICE viene riportato e il nord-azimut vale NaN (le
+    #   altre righe NUOVO sono solo re-indentate)
+    dlat = 0.001                                                                 # ← NUOVO
+    dlon = 0.001                                                                 # ← NUOVO
+    function = "reclat"                                                          # ← NUOVO
+    try:                                                                         # ← NUOVO
+        radius, lon, lat = spice.reclat(x)                                       # ← NUOVO
 
+        function = "latrec"                                                      # ← NUOVO
         if lat + dlat > np.pi / 2:
             xn = spice.latrec(radius, lon, lat - dlat)
             n = x - xn
@@ -1062,29 +1119,31 @@ def get_NordAz(x, posSun, solar):
             xn = spice.latrec(radius, lon, lat + dlat)
             n = xn - x
 
-        n = n / np.linalg.norm(n)
-
         if lon + dlon > np.pi:
             xe = spice.latrec(radius, lon - dlon, lat)
             e = x - xe
         else:
             xe = spice.latrec(radius, lon + dlon, lat)
             e = xe - x
+    except SpiceyError as error:                                                 # ← NUOVO
+        report_spice_error(function, error, "north azimuth")                     # ← NUOVO
+        return np.nan                                                            # ← NUOVO
 
-        e = e / np.linalg.norm(e)
+    n = n / np.linalg.norm(n)                                                    # ← NUOVO
+    e = e / np.linalg.norm(e)                                                    # ← NUOVO
 
-        s = posSun - x
+    s = posSun - x                                                               # ← NUOVO
 
-        r2 = e - np.dot(n, e) * n
-        r2 = r2 / np.linalg.norm(r2)
+    r2 = e - np.dot(n, e) * n                                                    # ← NUOVO
+    r2 = r2 / np.linalg.norm(r2)                                                 # ← NUOVO
 
-        R = np.vstack((n, r2, np.cross(n, r2)))
-        s = R @ s
+    R = np.vstack((n, r2, np.cross(n, r2)))                                      # ← NUOVO
+    s = R @ s                                                                    # ← NUOVO
 
-        azimuth = (180.0 / np.pi) * np.arctan2(s[1], s[0])
-        if azimuth < 0:
-            azimuth += 360.0
-        return azimuth
+    azimuth = (180.0 / np.pi) * np.arctan2(s[1], s[0])                           # ← NUOVO
+    if azimuth < 0:                                                              # ← NUOVO
+        azimuth += 360.0                                                         # ← NUOVO
+    return azimuth                                                               # ← NUOVO
 
 
 
@@ -1149,15 +1208,38 @@ def search_first_sunset_index(timeline, func_dayside, t0, t1,P,frBor, Bor):
 
     return i1-1
 
-def func_dayside(et, P: Product,frBor, Bor):
-     [point_bor, iep, v_ob2p]=spice.sincpt(P.metSic, P.tar, et, P.tfr , P.lc, P.obs, frBor, Bor)
+# MICHELE: nuova funzione: sincpt/ilumin protetti; se il boresight non interseca il pianeta o SPICE
+#   fallisce, l'istante e' considerato notte (prima andava in crash)
+def boresight_incidence(et, P: Product, frBor, Bor):                             # ← NUOVO
+    """Boresight solar incidence [rad] at ``et``.
 
-     _, _, _, incidence, _= spice.ilumin(P.metSic, P.tar, et, P.tfr , P.lc, P.obs, point_bor )
+    Returns NaN (treated as night side) when the boresight misses the target
+    or SPICE fails; SPICE failures are reported on the console.
+    """                                                                          # ← NUOVO
+    try:                                                                         # ← NUOVO
+        point_bor, _, _ = spice.sincpt(P.metSic, P.tar, et, P.tfr, P.lc, P.obs, frBor, Bor)  # ← NUOVO
+    except NotFoundError:                                                        # ← NUOVO
+        return np.nan                                                            # ← NUOVO
+    except SpiceNOFRAMECONNECT as error:                                         # ← NUOVO
+        raise missing_attitude_error(P.instr, frBor, et, "sincpt", error) from error  # ← NUOVO
+    except SpiceyError as error:                                                 # ← NUOVO
+        report_spice_error("sincpt", error, epoch_context(P.instr, et))          # ← NUOVO
+        return np.nan                                                            # ← NUOVO
+    try:                                                                         # ← NUOVO
+        _, _, _, incidence, _ = spice.ilumin(P.metSic, P.tar, et, P.tfr, P.lc, P.obs, point_bor)  # ← NUOVO
+    except SpiceyError as error:                                                 # ← NUOVO
+        report_spice_error("ilumin", error, epoch_context(P.instr, et))          # ← NUOVO
+        return np.nan                                                            # ← NUOVO
+    return incidence                                                             # ← NUOVO
+
+
+def func_dayside(et, P: Product,frBor, Bor):                                     # ← NUOVO
+     # MICHELE: usa boresight_incidence (gestione degli errori SPICE)
+     incidence = boresight_incidence(et, P, frBor, Bor)                          # ← NUOVO
      #console.print(f'DAY-NIGHT SIDE: Jumping to next orbit: current incidence {incidence*180/3.1415}'  )
-     return (incidence<1.57079633)  #90° 
+     return bool(incidence<1.57079633)  #90° (False if NaN)                      # ← NUOVO
 def func_dayside_plus_inc(et, P: Product,frBor, Bor):
-     [point_bor, iep, v_ob2p]=spice.sincpt(P.metSic, P.tar, et, P.tfr , P.lc, P.obs, frBor, Bor)
-
-     _, _, _, incidence, _= spice.ilumin(P.metSic, P.tar, et, P.tfr , P.lc, P.obs, point_bor )
+     # MICHELE: usa boresight_incidence (gestione degli errori SPICE)
+     incidence = boresight_incidence(et, P, frBor, Bor)                          # ← NUOVO
      #console.print(f'DAY-NIGHT SIDE: Jumping to next orbit: current incidence {incidence*180/3.1415}'  )
-     return (incidence<1.57079633),(np.degrees(incidence))  #90° 
+     return bool(incidence<1.57079633),(np.degrees(incidence))  #90°             # ← NUOVO

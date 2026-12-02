@@ -1,10 +1,14 @@
 import csv
 import math
+# MICHELE: serve per data e ora nel prefisso dei messaggi [INFO]
+import time                                                                      # ← NUOVO
 from os import environ
 from sys import exit
 
 import rich_click as click
-from spiceypy import et2utc
+# MICHELE: import per la gestione degli errori SPICE (modulo lib/spice_errors.py)
+from rich.markup import escape                                                   # ← NUOVO
+from spiceypy import et2utc  # noqa: F401  (kept for backward compatibility)     # ← NUOVO
 from rich.table import Table
 from rich.panel import Panel
 from rich.text import Text
@@ -20,14 +24,31 @@ class MSG:
     ERROR = "[red][ERROR][/red]"
 
 
-def missing_attitude_error(instrument, frame, epoch):
-    utc = et2utc(epoch, "ISOC", 3)
-    return click.ClickException(
-        f"SPICE cannot resolve the attitude for {instrument} (frame {frame}) "
-        f"at {utc} UTC (SPICE(NOFRAMECONNECT)). "
+# MICHELE: prefisso "[dataToraZ INFO  soim]" (o "[dataToraZ ERROR soim]") per i messaggi sul
+#   terminale; ora in UTC (suffisso Z), livello allineato a 5 caratteri ("INFO " / "ERROR");
+#   "\[" e' la parentesi quadra letterale per rich, il livello resta colorato
+def stamp(level="INFO"):                                                         # ← NUOVO
+    color = {"INFO": "green", "ERROR": "red", "WARNING": "yellow"}.get(level, "white")  # ← NUOVO
+    now = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())                     # ← NUOVO
+    return f"\\[{now} [{color}]{level:<5}[/{color}] soim]"                       # ← NUOVO
+
+
+# MICHELE: aggiunti function/error: il messaggio indica la funzione SPICE fallita e il motivo, e
+#   viene scritto anche nel log del terminale
+def missing_attitude_error(instrument, frame, epoch, function="sincpt", error=None):  # ← NUOVO
+    """Report a missing-attitude SPICE failure and build the exception to raise."""  # ← NUOVO
+    from SOIM.lib.spice_errors import safe_et2utc, spice_reason                  # ← NUOVO
+
+    utc = safe_et2utc(epoch, "ISOC", 3, report=False)                            # ← NUOVO
+    reason = spice_reason(error) if error is not None else "SPICE(NOFRAMECONNECT)"  # ← NUOVO
+    message = (                                                                  # ← NUOVO
+        f"SPICE {function} failed: cannot resolve the attitude for {instrument} "  # ← NUOVO
+        f"(frame {frame}) at {utc} UTC ({reason}). "                             # ← NUOVO
         "Check that the metakernel loads a spacecraft attitude kernel (CK) "
         "covering this time and its matching spacecraft clock kernel (SCLK)."
     )
+    console.print(f"{MSG.ERROR} {escape(message)}", soft_wrap=True)              # ← NUOVO
+    return click.ClickException(message)                                         # ← NUOVO
 
 
 def wprint(wstr):

@@ -146,23 +146,49 @@ def about():
 @click.pass_context
 def run(ctx, workers):
     """Run all The projects"""
+    # MICHELE: console e prefisso "[dataTora INFO soim]" / "[dataTora ERROR soim]" per i messaggi finali
+    from rich.markup import escape                                               # ← NUOVO
+    from SOIM.lib.console import console                                         # ← NUOVO
+    from SOIM.lib.utility import MSG, stamp                                      # ← NUOVO
+
     start = perf_counter()
-    config_file, config = load_config(ctx.obj["config"])
-    project_list = read_project_list(ctx, config_file, config)
-    metakernel, kernel_folder = prepare_metakernel(
-        config_file, config, ctx.obj["metakernel"], ctx.obj["kernel"]
-    )
-    core_soim(
-        project_list,
-        metakernel,
-        kernel_folder,
-        ctx.obj["output"],
-        ctx.obj["suppress"],
-        workers,
-    )
+    # MICHELE: un errore che interrompe soim viene stampato come "[dataToraZ ERROR soim] ..."
+    #   (gli errori di uso della riga di comando restano gestiti da click)
+    # MICHELE (merge): tolto il controllo "--workers > 1 richiede un solo progetto", rimosso
+    #   dal collega (ora --workers e' il budget totale condiviso tra i progetti)
+    try:                                                                         # ← NUOVO
+        config_file, config = load_config(ctx.obj["config"])                     # ← NUOVO
+        project_list = read_project_list(ctx, config_file, config)               # ← NUOVO
+        metakernel, kernel_folder = prepare_metakernel(                          # ← NUOVO
+            config_file, config, ctx.obj["metakernel"], ctx.obj["kernel"]        # ← NUOVO
+        )                                                                        # ← NUOVO
+        # MICHELE: core_soim restituisce la lista dei progetti falliti
+        failed = core_soim(                                                      # ← NUOVO
+            project_list,                                                        # ← NUOVO
+            metakernel,                                                          # ← NUOVO
+            kernel_folder,                                                       # ← NUOVO
+            ctx.obj["output"],                                                   # ← NUOVO
+            ctx.obj["suppress"],                                                 # ← NUOVO
+            workers,                                                             # ← NUOVO
+        )                                                                        # ← NUOVO
+    except click.UsageError:                                                     # ← NUOVO
+        raise                                                                    # ← NUOVO
+    except click.ClickException as error:                                        # ← NUOVO
+        console.print(f"{stamp("ERROR")} {escape(error.format_message())}", soft_wrap=True)  # ← NUOVO
+        ctx.exit(1)                                                              # ← NUOVO
+    elapsed = humanize.precisedelta(perf_counter() - start)                      # ← NUOVO
+    # MICHELE: se almeno un progetto e' fallito la riga finale e' [ERROR], elenca i progetti
+    #   falliti e l'uscita ha codice 1
+    if failed:                                                                   # ← NUOVO
+        console.print(                                                           # ← NUOVO
+            f"{stamp("ERROR")} Run ended with errors. Failed project(s): "     # ← NUOVO
+            f"{escape(', '.join(failed))}. Total elapsed time: {elapsed}",       # ← NUOVO
+            soft_wrap=True,                                                      # ← NUOVO
+        )                                                                        # ← NUOVO
+        ctx.exit(1)                                                              # ← NUOVO
     if not ctx.obj["suppress"]:
-        elapsed = humanize.precisedelta(perf_counter() - start)
-        click.echo(f"Total elapsed time: {elapsed}")
+        # MICHELE: riga finale con il prefisso "[dataTora INFO soim]"
+        console.print(f"{stamp()} Total elapsed time: {elapsed}", soft_wrap=True)  # ← NUOVO
 
 
 def prepare_metakernel(config_file, config, cli_metakernel, kernel_folder):

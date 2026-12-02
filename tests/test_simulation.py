@@ -64,7 +64,8 @@ def test_starter_writes_products(project, fake_spice, tmp_path, monkeypatch):
     assert len(vector) == 4 and vector.geometry.is_valid.all()
     assert vector.crs.ellipsoid.semi_major_metre == 2439400
     assert "BorNaZ°" in vector.columns
-    (log_file,) = (project / "test/logs").glob(f"SOIM_log_{project.name}*.txt")
+    # MICHELE: il file di log ora ha estensione .log
+    (log_file,) = (project / "test/logs").glob(f"SOIM_log_{project.name}*.log")  # ← NUOVO
     assert "Simulation and save ended" in log_file.read_text()
 
 
@@ -277,12 +278,16 @@ def test_blocks_cancel_remaining_work_on_worker_error():
                 future.set_exception(RuntimeError("worker failed"))
             return future
 
+    # MICHELE: 2 worker invece di 1: con l'allocazione adattiva dei worker i blocchi in coda
+    #   sono al massimo quanti i worker, quindi con 1 worker il secondo blocco non veniva mai
+    #   inviato e pending[1] non esisteva (IndexError)
     with pytest.raises(RuntimeError, match="worker failed"):
         list(
             simulation.ordered_timeline_blocks(
-                np.arange(10000), "HRIC", None, [], {}, None, FailingExecutor(), 1
+                np.arange(10000), "HRIC", None, [], {}, None, FailingExecutor(), 2  # ← NUOVO
             )
         )
+    assert len(pending) == 2                                                     # ← NUOVO
     assert pending[1].cancelled()
 
 
