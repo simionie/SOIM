@@ -17,6 +17,8 @@ from shapely.geometry import Point, Polygon
 
 from SOIM.lib.classes import Aquisition, Product, listproducts,Timeline
 from SOIM.lib.console import console
+# MICHELE2: FoV dello strumento, eventualmente ridotto a una finestra di pixel
+from SOIM.lib.fov_window import instrument_fov                                   # ← NUOVO
 from SOIM.lib.spice_errors import epoch_context, report_spice_error, safe_et2utc, spice_call  # ← NUOVO
 from SOIM.lib.IO_functions import writeShapeFile
 from SOIM.lib.simulator import (convert_Acqs2TabData, evalTimeline,
@@ -130,20 +132,13 @@ def write_timeline_blocks(timelines, nowstr, scenario, products, path_results, m
             
             # MICHELE: getfov/gdpool protetti: errore SPICE riportato (funzione e motivo), poi
             #   uscita pulita
-            _, frame, bore, _, corners = spice_call(                             # ← NUOVO
-                spice.getfov, instrument_id, 5,                                  # ← NUOVO
-                context=f"FoV of {instrument} (ID {instrument_id})",             # ← NUOVO
+            # MICHELE2: getfov/gdpool sostituiti dalla funzione unica instrument_fov: FoV intero
+            #   oppure ridotto alla finestra di pixel scritta in timeline_Dic.txt (angoli e
+            #   boresight della finestra; vh_pix/vw_pix sempre dal FoV intero)
+            frame, bore, corners, vh_pix, vw_pix = instrument_fov(               # ← NUOVO
+                instrument, instrument_id, timeline.window(instrument)           # ← NUOVO
             )                                                                    # ← NUOVO
-            samples = spice_call(                                                # ← NUOVO
-                spice.gdpool, f"INS{instrument_id}_PIXEL_SAMPLES", 0, 1,         # ← NUOVO
-                context=f"kernel variable INS{instrument_id}_PIXEL_SAMPLES of {instrument}",  # ← NUOVO
-            )                                                                    # ← NUOVO
-            lines = spice_call(                                                  # ← NUOVO
-                spice.gdpool, f"INS{instrument_id}_PIXEL_LINES", 0, 1,           # ← NUOVO
-                context=f"kernel variable INS{instrument_id}_PIXEL_LINES of {instrument}",  # ← NUOVO
-            )                                                                    # ← NUOVO
-            fov = (corners, frame, bore, (corners[0] - corners[1]) / lines[0],
-                   (corners[0] - corners[3]) / samples[0])
+            fov = (corners, frame, bore, vh_pix, vw_pix)                         # ← NUOVO
             
             stem = instrument if merge else f"timeline_{index}_{timeline.tostring()}"
             
@@ -270,20 +265,8 @@ def SOIM_simulation(Timelines:list,nowstr,Scenario,Products,PATH_RESULTS,MERGE_T
         #   ferma in modo pulito; prima l'errore veniva solo stampato e il codice andava in crash
         #   subito dopo
         # Read FoV (a SPICE failure is reported and stops the run cleanly)       # ← NUOVO
-        [fovshape_, fr, Bor, NumBoundaryV, FOVBoundaryVectors] = spice_call(     # ← NUOVO
-            spice.getfov, idinstr, 5, context=f"FoV of {current_ins} (ID {idinstr})"  # ← NUOVO
-        )                                                                        # ← NUOVO
-        # we assume                                                              # ← NUOVO
-        #   3      -------> vw   0                                               # ← NUOVO
-        #                        ^                                               # ← NUOVO
-        #                        |vh                                             # ← NUOVO
-        #                                                                        # ← NUOVO
-        #   2                    1                                               # ← NUOVO
-        #                                                                        # ← NUOVO
-        #  where vh represent the line of the detector                           # ← NUOVO
-        #        vw represent the line of the detector                           # ← NUOVO
-        vh_pix=(FOVBoundaryVectors[0]-FOVBoundaryVectors[1])/lines[0]            # ← NUOVO
-        vw_pix=(FOVBoundaryVectors[0]-FOVBoundaryVectors[3])/samples[0]          # ← NUOVO
+        # MICHELE2: getfov e vh_pix/vw_pix spostati dentro il ciclo sulle timeline (instrument_fov),
+        #   perche' ogni timeline puo' avere una finestra di pixel diversa
 
         first_ins=True
         # MICHELE: True solo per la prima timeline dello strumento (intestazioni del file)
@@ -291,6 +274,11 @@ def SOIM_simulation(Timelines:list,nowstr,Scenario,Products,PATH_RESULTS,MERGE_T
 
         for tl in Timelines:
             tl.print(log_file)
+            # MICHELE2: FoV della timeline: intero oppure ridotto alla sua finestra di pixel
+            #   (vh_pix/vw_pix sempre dal FoV intero)
+            fr, Bor, FOVBoundaryVectors, vh_pix, vw_pix = instrument_fov(        # ← NUOVO
+                current_ins, idinstr, tl.window(current_ins)                     # ← NUOVO
+            )                                                                    # ← NUOVO
                                                                                 # Run all the simulations
                       
             with open(log_file,'a') as fl: #output document ris
@@ -485,8 +473,9 @@ def SOIM_simulationFOOTPRINT(Timelines:list,Scenario,Products,PATH_RESULTS,log_f
             #   si ferma in modo pulito; prima l'errore veniva solo stampato e il codice andava in
             #   crash subito dopo
             # Read FoV (a SPICE failure is reported and stops the run cleanly)   # ← NUOVO
-            [fovshape_, fr, Bor, NumBoundaryV, FOVBoundaryVectors] = spice_call( # ← NUOVO
-                spice.getfov, idinstr, 5, context=f"FoV of {ins} (ID {idinstr})" # ← NUOVO
+            # MICHELE2: FoV intero oppure ridotto alla finestra di pixel della timeline
+            fr, Bor, FOVBoundaryVectors, vh_pix, vw_pix = instrument_fov(        # ← NUOVO
+                ins, idinstr, tl.window(ins)                                     # ← NUOVO
             )                                                                    # ← NUOVO
             # we assume                                                          # ← NUOVO
             #   3      -------> vw   0                                           # ← NUOVO
@@ -497,8 +486,7 @@ def SOIM_simulationFOOTPRINT(Timelines:list,Scenario,Products,PATH_RESULTS,log_f
             #                                                                    # ← NUOVO
             #  where vh represent the line of the detector                       # ← NUOVO
             #        vw represent the line of the detector                       # ← NUOVO
-            vh_pix=(FOVBoundaryVectors[0]-FOVBoundaryVectors[1])/lines[0]        # ← NUOVO
-            vw_pix=(FOVBoundaryVectors[0]-FOVBoundaryVectors[3])/samples[0]      # ← NUOVO
+            # MICHELE2: vh_pix/vw_pix ora calcolati da instrument_fov (sempre dal FoV intero)
 
 
             n_p=1

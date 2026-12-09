@@ -22,6 +22,8 @@ from shapely.geometry import Point, Polygon
 
 from SOIM.lib.classes import Product, Timeline, listproducts
 from SOIM.lib.console import console
+# MICHELE2: lettura della finestra di pixel dopo il nome dello strumento
+from SOIM.lib.fov_window import split_instruments                                # ← NUOVO
 from SOIM.lib.geometry_correction import footprint_polygon, correct_antimeridiam_table
 from SOIM.lib.utility import (MSG, appendHOR, eprint, lprint, print_dic,
                               soimExit, wprint)
@@ -380,8 +382,27 @@ def LoadTimingFile(TIMFILE,log_file:Path):
             step_time=x[1].strip()
             stopping_time=x[2].strip()
             list_fk=x[3].strip()
-            x=list_fk.split()
-            t_item=Timeline(starting_time,stopping_time,step_time,x)
+            # MICHELE2: dopo il nome dello strumento (frame) si possono dare 4 valori che riducono
+            #   il FoV a una finestra, NELL'ORDINE del comando di strumento:
+            #     prima riga, prima colonna, ultima riga, ultima colonna
+            #   numerati da 0, estremi inclusi. Il significato dipende dallo strumento:
+            #   - HRIC: righe = pixel (0-2047); colonne = blocchi di 64 pixel (0-31),
+            #     prima colonna = blocco * 64, ultima colonna = (blocco + 1) * 64 - 1;
+            #     es. "MPO_SIMBIO-SYS_HRIC_FPA 938 0 1577 31"
+            #   - VIHI: righe e colonne del detector 264 x 264 (0-263, non moltiplicate);
+            #     le colonne sono lungo la fenditura, trasversali alla traccia (colonne
+            #     4-259 = i 256 pixel del FoV del kernel), le righe sono spettrali e non
+            #     cambiano l'impronta; es. "MPO_SIMBIO-SYS_VIHI_FPA 8 4 263 259" (256 x 256
+            #     pixel, fenditura intera), "... 8 68 263 131" (64 pixel spaziali)
+            #   - STC: solo dopo MPO_SIMBIO-SYS_STC_FPA; righe 0-2047 e colonne a blocchi di
+            #     64 (come HRIC) sul detector intero; la finestra deve stare tutta in un
+            #     canale (STC-H righe 32-820, STC-L righe 1227-2016, blocchi 9-22);
+            #     es. "MPO_SIMBIO-SYS_STC_FPA 437 9 820 22" (zona del filtro STC-H_P700)
+            #   - altri strumenti: righe e colonne in pixel.
+            #   Nel calcolo si somma poi 1 a ogni pixel, perche' i kernel numerano da 1.
+            #   Senza numeri si usa il FoV intero. Vedi lib/fov_window.py (WINDOW_RULES)
+            x, windows = split_instruments(list_fk.split(), f"#{ind} of {TIMFILE}")  # ← NUOVO
+            t_item=Timeline(starting_time,stopping_time,step_time,x,windows=windows)  # ← NUOVO
             timeLines.append(t_item)
             lprint(f"Timeline #{ind}",log_file)
             t_item.print(log_file)

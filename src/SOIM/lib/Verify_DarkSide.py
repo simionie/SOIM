@@ -12,6 +12,8 @@ from spiceypy.utils.exceptions import SpiceNOFRAMECONNECT, SpiceyError          
 
 from SOIM.lib.classes import Aquisition, Product, Timeline, listproducts
 from SOIM.lib.console import console
+# MICHELE2: FoV dello strumento, eventualmente ridotto a una finestra di pixel
+from SOIM.lib.fov_window import instrument_fov                                   # ← NUOVO
 from SOIM.lib.spice_errors import epoch_context, report_spice_error, spice_call  # ← NUOVO
 from SOIM.lib.utility import (appendHOR, eprint, lprint, missing_attitude_error, print_dic, soimExit,
                               wprint)
@@ -59,9 +61,9 @@ def Verify_DarkSide(Timelines,Scenario,Products,SEC_OF_OVERSAMPLING,log_file):
             #   si ferma in modo pulito; prima l'errore veniva solo stampato e il codice andava in
             #   crash subito dopo
             # Read FoV (a SPICE failure is reported and stops the run cleanly)   # ← NUOVO
-            [fovshape_, fr, Bor, NumBoundaryV, FOVBoundaryVectors] = spice_call( # ← NUOVO
-                spice.getfov, idinstr, 5, context=f"FoV of {ins} (ID {idinstr})" # ← NUOVO
-            )                                                                    # ← NUOVO
+            # MICHELE2: FoV ridotto alla finestra di pixel della timeline, se c'e' (il controllo
+            #   del lato notturno usa il centro della finestra)
+            fr, Bor, FOVBoundaryVectors, _, _ = instrument_fov(ins, idinstr, tl.window(ins))  # ← NUOVO
             # we assume                                                          # ← NUOVO
             #   3      -------> vw   0                                           # ← NUOVO
             #                        ^                                           # ← NUOVO
@@ -120,7 +122,8 @@ def Verify_DarkSide(Timelines,Scenario,Products,SEC_OF_OVERSAMPLING,log_file):
                 if (inc>=90)&(INDAY):
                     INDAY=False
                     stop_time=spice_call(spice.et2utc, et, 'ISOC', 6)            # ← NUOVO
-                    tln=Timeline(starting_time, stop_time, tstep, tl.instr)
+                    # MICHELE2: i pezzi diurni conservano la finestra di pixel
+                    tln=Timeline(starting_time, stop_time, tstep, tl.instr, windows=tl.windows)  # ← NUOVO
                     Timelines_DaySide.append(tln)
                 if (inc<90)&(1-INDAY):
                     starting_time=spice_call(spice.et2utc, et, 'ISOC', 6)        # ← NUOVO
@@ -129,7 +132,8 @@ def Verify_DarkSide(Timelines,Scenario,Products,SEC_OF_OVERSAMPLING,log_file):
                 first_et=False
             if (INDAY):
                 stop_time=spice_call(spice.et2utc, time_sampled[-1], 'ISOC', 6)  # ← NUOVO
-                tln=Timeline(starting_time, stop_time, tstep, tl.instr)
+                # MICHELE2: i pezzi diurni conservano la finestra di pixel
+                tln=Timeline(starting_time, stop_time, tstep, tl.instr, windows=tl.windows)  # ← NUOVO
                 Timelines_DaySide.append(tln)
 
             if (BORENOTFOUND>0):

@@ -11,6 +11,8 @@ from prettytable import PrettyTable
 from rich.table import Table
 
 from SOIM.lib.console import console
+# MICHELE2: FoV dello strumento, eventualmente ridotto a una finestra di pixel
+from SOIM.lib.fov_window import instrument_fov, window_text                      # ← NUOVO
 from SOIM.lib.product_types import PRODUCT_BY_ALIAS
 # MICHELE: import per la gestione degli errori SPICE (modulo lib/spice_errors.py)
 from SOIM.lib.spice_errors import (                                              # ← NUOVO
@@ -908,7 +910,10 @@ class Timeline:
     #               stop_time       string et
     #               tstep           float seconds
     #               instr_          instrument
-    def __init__(self, starting_time, stop_time, tstep, instr_,is_et=False):
+    # MICHELE2: windows = {strumento: (prima riga, prima colonna, ultima riga, ultima colonna)}
+    #   letta da timeline_Dic.txt; gli strumenti senza finestra usano il FoV intero
+    #               windows         {instrument: pixel window} (optional)        # ← NUOVO
+    def __init__(self, starting_time, stop_time, tstep, instr_,is_et=False, windows=None):  # ← NUOVO
         if is_et:
             self.t0 = float(starting_time)
             self.te = float(stop_time)
@@ -944,8 +949,14 @@ class Timeline:
 
         self.dt = float(tstep)
         self.instr = instr_
+        # MICHELE2: finestra di pixel per strumento (solo quelli che la hanno)
+        self.windows = {k: v for k, v in (windows or {}).items() if k in instr_} # ← NUOVO
 
         self.t = np.arange(self.t0, self.te, self.dt)
+
+    # MICHELE2: finestra di pixel dello strumento ins (None = FoV intero)
+    def window(self, ins):                                                       # ← NUOVO
+        return self.windows.get(ins)                                             # ← NUOVO
 
     def add_incidence(self, inc):
         self.incidence = inc
@@ -966,6 +977,9 @@ class Timeline:
         tb.add_row(["Start Time", f"{self.t0_str} ({self.t0})"])
         tb.add_row(["End Time", f"{self.te_str} ({self.te})"])
         tb.add_row(["t_step", f"{self.dt} s"], divider=True)
+        # MICHELE2: nel log anche la finestra di pixel di ogni strumento
+        for ins in self.instr:                                                   # ← NUOVO
+            tb.add_row([f"FoV {ins}", window_text(self.window(ins), ins)])       # ← NUOVO
         st4 = ""
         for x in self.instr:
             st4 = st4 + "  " + x
@@ -1033,8 +1047,10 @@ class Timeline:
             spice.bods2c, ins[index_ins], context=f"instrument {ins[index_ins]}" # ← NUOVO
         )                                                                        # ← NUOVO
 
-        [fovshape_, fr, Bor, NumBoundaryV, FOVBoundaryVectors] = spice_call(     # ← NUOVO
-            spice.getfov, ins_id, 5, context=f"FoV of {ins[index_ins]} (ID {ins_id})"  # ← NUOVO
+        # MICHELE2: FoV (frame e boresight) ridotto alla finestra di pixel della timeline, se c'e':
+        #   il controllo giorno/notte usa il centro della finestra
+        fr, Bor, FOVBoundaryVectors, _, _ = instrument_fov(                      # ← NUOVO
+            ins[index_ins], ins_id, self.window(ins[index_ins])                  # ← NUOVO
         )                                                                        # ← NUOVO
         p=Product(ins[index_ins], "Boresight", "I", '0', False)
         p.addScenario(Scenario)
@@ -1073,7 +1089,8 @@ class Timeline:
 
             et1=self.t[nextsunset_index]
 
-            tln=Timeline(et0, et1, self.dt, [ins[index_ins]],True)
+            # MICHELE2: i pezzi diurni conservano la finestra di pixel
+            tln=Timeline(et0, et1, self.dt, [ins[index_ins]],True, windows=self.windows)  # ← NUOVO
             timelines.append(tln)
 
             d ,inc0=func_dayside_plus_inc(et0, p,fr, Bor) #remove inc
