@@ -78,13 +78,24 @@ def main(
 
 
 
-            SEC_OF_OVERSAMPLING = 60
-            lprint("Verifing Timelines INPUT: "+str(len(Timelines)),log_file)
-            lprint(f"Verifing DarkSide",log_file)
-            Timelines_DaySide = Verify_DarkSide(Timelines, Scenario, Products, SEC_OF_OVERSAMPLING,log_file)
-            lprint(f"Verifing Timelines OUTPUT: {len(Timelines_DaySide)}",log_file)
+            # MICHELE2: allineato a soim-starter (starter.py): DayMode e Antimeridiam vengono dallo
+            #   scenario e il lato notturno e' tolto da SOIM_simulation acquisizione per
+            #   acquisizione (removeNights). Prima Verify_DarkSide veniva chiamato sempre (anche
+            #   con AllSide) su una griglia a 60 s, lasciando passare acquisizioni notturne
+            #   vicino al terminatore, e SOIM_simulation riceveva DAYSIDE e ANTI_MERIDAN = False
+            DAYSIDE = (Scenario.get('DayMode') == 'DaySide')                     # ← NUOVO
+            ANTI_MERIDAN = Scenario['Antimeridiam']                              # ← NUOVO
 
             if (FOOTPRINT):
+                # MICHELE2: SOIM_simulationFOOTPRINT non filtra il lato notturno: qui si usa
+                #   ancora Verify_DarkSide, ma solo se lo scenario chiede DaySide
+                Timelines_DaySide = Timelines                                    # ← NUOVO
+                if DAYSIDE:                                                      # ← NUOVO
+                    SEC_OF_OVERSAMPLING = 60                                     # ← NUOVO
+                    lprint("Verifing Timelines INPUT: "+str(len(Timelines)),log_file)  # ← NUOVO
+                    lprint(f"Verifing DarkSide",log_file)                        # ← NUOVO
+                    Timelines_DaySide = Verify_DarkSide(Timelines, Scenario, Products, SEC_OF_OVERSAMPLING,log_file)  # ← NUOVO
+                    lprint(f"Verifing Timelines OUTPUT: {len(Timelines_DaySide)}",log_file)  # ← NUOVO
                 # old version to simulate only fooprints
                 SOIM_simulationFOOTPRINT(
                     Timelines_DaySide, nowstr, Scenario, Products, PATH_RESULTS,log_file)  # simulazione
@@ -92,17 +103,18 @@ def main(
                 # Version complete to simlate a list of timelines and save the,
                 MERGE_TIMELINES = True
 
+                # MICHELE2: timeline complete; giorno/notte e antimeridiano come in soim-starter
                 SOIM_simulation(
-                    Timelines_DaySide,
+                    Timelines,                                                   # ← NUOVO
                     nowstr,
                     Scenario,
                     Products,
                     PATH_RESULTS,
                     MERGE_TIMELINES,
-                    SAVE_SHAPEFILE, 
+                    SAVE_SHAPEFILE,
                     SAVE_CSV_FILE,
-                    ANTI_MERIDAN=False,
-                    DAYSIDE=False,
+                    ANTI_MERIDAN=ANTI_MERIDAN,                                   # ← NUOVO
+                    DAYSIDE=DAYSIDE,                                             # ← NUOVO
                     log_file=log_file,
                     executor=executor,
                     workers=workers,

@@ -77,6 +77,12 @@ def Verify_DarkSide(Timelines,Scenario,Products,SEC_OF_OVERSAMPLING,log_file):
             BOREINSUFFIC=0
 
             time_sampled=np.arange(tl.t[0],tl.t[-1],SEC_OF_OVERSAMPLING)
+            # MICHELE2: si controlla sempre anche l'ultima acquisizione; prima una riga con
+            #   una sola acquisizione (durata = passo) dava un campionamento vuoto e un crash
+            #   (IndexError su time_sampled[-1])
+            if time_sampled.size == 0 or time_sampled[-1] < tl.t[-1]:           # ← NUOVO
+                time_sampled = np.append(time_sampled, tl.t[-1])                 # ← NUOVO
+            whole_day = True  # MICHELE2: nessun passaggio giorno/notte          # ← NUOVO
             lprint("# Number of acqusitiopns " +
                    str(len(time_sampled)), log_file)
             ind=0
@@ -121,17 +127,25 @@ def Verify_DarkSide(Timelines,Scenario,Products,SEC_OF_OVERSAMPLING,log_file):
 
                 if (inc>=90)&(INDAY):
                     INDAY=False
+                    whole_day = False                                            # ← NUOVO
                     stop_time=spice_call(spice.et2utc, et, 'ISOC', 6)            # ← NUOVO
                     # MICHELE2: i pezzi diurni conservano la finestra di pixel
                     tln=Timeline(starting_time, stop_time, tstep, tl.instr, windows=tl.windows)  # ← NUOVO
                     Timelines_DaySide.append(tln)
                 if (inc<90)&(1-INDAY):
+                    whole_day = False                                            # ← NUOVO
                     starting_time=spice_call(spice.et2utc, et, 'ISOC', 6)        # ← NUOVO
                     stop_time=0
                     INDAY=True
                 first_et=False
-            if (INDAY):
-                stop_time=spice_call(spice.et2utc, time_sampled[-1], 'ISOC', 6)  # ← NUOVO
+            # MICHELE2: l'ultimo pezzo diurno arriva alla fine originale della riga (prima si
+            #   fermava all'ultimo campione a 60 s: le righe piu' corte di 60 s diventavano
+            #   vuote e quelle lunghe perdevano la coda). Una riga tutta diurna e' tenuta
+            #   identica, senza riconvertire i tempi
+            if (INDAY) and whole_day:                                            # ← NUOVO
+                Timelines_DaySide.append(tl)                                     # ← NUOVO
+            elif (INDAY):                                                        # ← NUOVO
+                stop_time=spice_call(spice.et2utc, tl.te, 'ISOC', 6)             # ← NUOVO
                 # MICHELE2: i pezzi diurni conservano la finestra di pixel
                 tln=Timeline(starting_time, stop_time, tstep, tl.instr, windows=tl.windows)  # ← NUOVO
                 Timelines_DaySide.append(tln)

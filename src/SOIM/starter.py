@@ -8,21 +8,8 @@ import humanize
 import rich_click as click
 
 from SOIM.cli import CONTEXT_SETTINGS, load_config, prepare_metakernel
-from SOIM.core import load_metakernel, timeline_worker_pool
-from SOIM.lib.console import console
-from SOIM.lib.IO_functions import (
-    LoadInstrumentFile,
-    LoadProductsFile,
-    LoadScenarioFile,
-    LoadTimingFile,
-    VelidateProducts,
-    checkPrjFolder,
-    checkPrjTxtItem,
-)
-from SOIM.lib.utility import MSG
-from SOIM.lib.Verify_DarkSide import Verify_DarkSide
-from SOIM.lib.classes import has_print_mode_bc,has_print_mode_bs
-from SOIM.SOIM_simulation import SOIM_simulation
+# MICHELE2: lo starter usa lo stesso percorso di "soim run" (core_soim)
+from SOIM.core import core_soim                                                  # ← NUOVO
 
 
 @click.command(context_settings=CONTEXT_SETTINGS)
@@ -68,82 +55,29 @@ from SOIM.SOIM_simulation import SOIM_simulation
 )
 def main(project, name, config, metakernel, kernel_folder, dayside, workers):
     """Run a single project and export its CSV and footprint shapefile."""
-    started = time.perf_counter()
-    # MICHELE: suppress=True perché la console non è ancora rediretta sul file
-    log_folder = checkPrjFolder(name, project, "logs", True)            # ← NUOVO
-    folder_name = Path(project).name
-    # MICHELE: file di log con estensione .log invece di .txt
-    log_file = log_folder / f"SOIM_log_{folder_name}{time.strftime('%Y%m%d-%H%M%S')}.log"  # ← NUOVO
-    # MICHELE: secondo file di log per l'output del terminale (estensione .log invece di .txt)
-    terminal_log = log_folder / "terminal-log.log"                      # ← NUOVO
-    with open(terminal_log, "w", encoding="utf-8") as terminal_fh:      # ← NUOVO
-        console.file = terminal_fh                                      # ← NUOVO
-        try:                                                            # ← NUOVO
-            console.print(f"{MSG.INFO} -{name}- Detected the folder logs")   # ← NUOVO
-            results = checkPrjFolder(name, project, "results", False)
-            instrument_file = checkPrjTxtItem(name, project, "instruments", "yml", False)
-            timeline_file = checkPrjTxtItem(name, project, "timeline", "txt", False)
-            scenario_file = checkPrjTxtItem(name, project, "scenario", "yml", False)
-            product_file = checkPrjTxtItem(name, project, "products", "csv", False)
-
-            config_file, settings = load_config(config)
-            metakernel, kernel_folder = prepare_metakernel(
-                config_file, settings, metakernel, kernel_folder
-            )
-            load_metakernel(metakernel, kernel_folder)
-
-            scenario = LoadScenarioFile(scenario_file, log_file)
-            DAYSIDE=(scenario['DayMode']=='DaySide')
-            ANTI_MERIDAN=(scenario['Antimeridiam'])
-            scenario["Instruments"] = LoadInstrumentFile(instrument_file, log_file)
-            timelines = LoadTimingFile(timeline_file, log_file)
-            products, _ = VelidateProducts(LoadProductsFile(product_file, scenario, log_file),log_file)
-            # MICHELE: MODIFICATO PERCHE' LE DUE CHIAMATE SONO INVERTITE
-            SAVE_CSV_FILE=has_print_mode_bc(products)                   # ← NUOVO
-            SAVE_SHAPEFILE=has_print_mode_bs(products)                  # ← NUOVO
-            # SAVE_SHAPEFILE=has_print_mode_bc(products)
-            # SAVE_CSV_FILE=has_print_mode_bs(products)
-
-            console.print(f"{MSG.INFO} Simulation outputs: CSV and footprint shapefile")
-            # MICHELE: AGGIUNTA DI time.strftime("%Y%m%d-%H%M%S") PERCHE' SOIM_simulation lo vuole   # ← NUOVO
-            with timeline_worker_pool(workers, metakernel, kernel_folder) as executor:
-                SOIM_simulation(
-                    timelines,
-                    time.strftime("%Y%m%d-%H%M%S"),
-                    scenario,
-                    products,
-                    results,
-                    True,
-                    SAVE_SHAPEFILE,
-                    SAVE_CSV_FILE,
-                    ANTI_MERIDAN,
-                    DAYSIDE,
-                    log_file,
-                    executor=executor,
-                    workers=workers,
-                )
-            # with timeline_worker_pool(workers, metakernel, kernel_folder) as executor:
-            #         SOIM_simulation(
-            #             timelines,
-            #             time.strftime("%Y%m%d-%H%M%S"),
-            #             scenario,
-            #             products,
-            #             results,
-            #             True,
-            #             SAVE_SHAPEFILE,
-            #             SAVE_CSV_FILE,
-            #             ANTI_MERIDAN,
-            #             DAYSIDE,
-            #             log_file,
-            #             executor=executor,
-            #             workers=workers,
-            #         )
-        finally:                                                        # ← NUOVO
-            console.file = None  # la console torna a scrivere sul terminale  # ← NUOVO
-
+    # MICHELE2: soim-starter e' ora "soim run" applicato a un solo progetto: chiama lo
+    #   stesso core_soim (core.py), cosi' ogni correzione vale per entrambi. Prima lo
+    #   starter rifaceva a mano lettura dei file e simulazione (percorso diverso da run).
+    #   Restano uguali: cartella dei risultati <progetto>/<name> (logs e results),
+    #   opzioni, metakernel da --metakernel / soim.toml. Cambia il nome del log
+    #   (<name>_output.log come in run) e un errore ora termina con codice 1 e il
+    #   messaggio "Project <name> failed". --dayside non e' usato (come prima):
+    #   decide DayMode in scenario_Dic.yml
+    started = time.perf_counter()                                                # ← NUOVO
+    config_file, settings = load_config(config)                                  # ← NUOVO
+    metakernel, kernel_folder = prepare_metakernel(                              # ← NUOVO
+        config_file, settings, metakernel, kernel_folder                         # ← NUOVO
+    )                                                                            # ← NUOVO
+    failed = core_soim(                                                          # ← NUOVO
+        {name: project}, metakernel, kernel_folder, Path(project),               # ← NUOVO
+        suppress=False, workers=workers,                                         # ← NUOVO
+    )                                                                            # ← NUOVO
+    terminal_log = Path(project) / name / "logs" / "terminal-log.log"            # ← NUOVO
     elapsed = humanize.precisedelta(time.perf_counter() - started)
     click.echo(f"Terminal log saved in: {terminal_log}")                # ← NUOVO
     click.echo(f"Total elapsed time: {elapsed}")
+    if failed:                                                                   # ← NUOVO
+        raise SystemExit(1)                                                      # ← NUOVO
 
 
 if __name__ == "__main__":

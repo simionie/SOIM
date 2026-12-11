@@ -181,13 +181,22 @@ def LoadScenarioFile(SCENFILE,log_file:Path):
         wprint("        - AllSide ")
         wprint("        - DaySide ")
         wprint("DEFAULT : AllSide ")
-        dic["DayModel"]="AllSide"   
+        # MICHELE2: corretto il refuso "DayModel": il default non veniva mai usato
+        dic["DayMode"]="AllSide"                                                 # ← NUOVO
 
     if "Antimeridiam" not in dic.keys():        
         wprint("Antimeridiam: Antimeridiam is define True ")
         dic["Antimeridiam"]=True  
     else:
-        dic["Antimeridiam"]=(dic["Antimeridiam"]==True)
+        # MICHELE2: il valore e' scritto tra apici come gli altri parametri ('True'), quindi
+        #   arriva come testo: prima il confronto con True lo rendeva sempre falso. Ora
+        #   'True'/'true'/'yes'/'1' (anche senza apici) = vero, 'False'/'false'/'no'/'0' =
+        #   falso; un altro valore da' un avviso e vale falso
+        value = str(dic["Antimeridiam"]).strip().lower()                         # ← NUOVO
+        if value not in ("true", "yes", "1", "false", "no", "0"):                # ← NUOVO
+            wprint(f"Antimeridiam: value '{dic['Antimeridiam']}' not recognised "  # ← NUOVO
+                   f"(use 'True' or 'False'). Default as False")                 # ← NUOVO
+        dic["Antimeridiam"] = value in ("true", "yes", "1")                      # ← NUOVO
 
 
     print_dic(dic, log_file)
