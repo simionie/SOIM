@@ -23,7 +23,8 @@ from shapely.geometry import Point, Polygon
 from SOIM.lib.classes import Product, Timeline, listproducts
 from SOIM.lib.console import console
 # MICHELE2: lettura della finestra di pixel dopo il nome dello strumento
-from SOIM.lib.fov_window import split_instruments                                # ← NUOVO
+# MICHELE2: anche drop_control_windows (finestre STC_FPA fuori dalla zona ottica)
+from SOIM.lib.fov_window import drop_control_windows, split_instruments          # ← NUOVO
 from SOIM.lib.geometry_correction import footprint_polygon, correct_antimeridiam_table
 from SOIM.lib.utility import (MSG, appendHOR, eprint, lprint, print_dic,
                               soimExit, wprint)
@@ -367,6 +368,7 @@ def LoadTimingFile(TIMFILE,log_file:Path):
     # f = open(TIMFILE,'r')
     ind=1
     timeLines=[]
+    control_windows = {}  # MICHELE2: finestre di controllo escluse -> conteggio  # ← NUOVO
     with open(TIMFILE, 'r') as f:
     # while True:
         lines = f.readlines()
@@ -402,11 +404,28 @@ def LoadTimingFile(TIMFILE,log_file:Path):
             #   Nel calcolo si somma poi 1 a ogni pixel, perche' i kernel numerano da 1.
             #   Senza numeri si usa il FoV intero. Vedi lib/fov_window.py (WINDOW_RULES)
             x, windows = split_instruments(list_fk.split(), f"#{ind} of {TIMFILE}")  # ← NUOVO
+            # MICHELE2: le finestre STC_FPA tutte fuori dalla zona ottica (finestre di
+            #   controllo, es. "MPO_SIMBIO-SYS_STC_FPA 100 3 163 4") sono escluse dal
+            #   calcolo; se nella riga non resta nessuno strumento la riga e' saltata.
+            #   Alla fine un solo avviso con il conteggio
+            x, windows, dropped = drop_control_windows(x, windows)               # ← NUOVO
+            for name, window in dropped:                                         # ← NUOVO
+                key = (name, window)                                             # ← NUOVO
+                control_windows[key] = control_windows.get(key, 0) + 1           # ← NUOVO
+            if not x:                                                            # ← NUOVO
+                continue                                                         # ← NUOVO
             t_item=Timeline(starting_time,stopping_time,step_time,x,windows=windows)  # ← NUOVO
             timeLines.append(t_item)
             lprint(f"Timeline #{ind}",log_file)
             t_item.print(log_file)
-            ind +=1 
+            ind +=1
+    # MICHELE2: avviso riassuntivo delle finestre di controllo escluse
+    for (name, window), count in control_windows.items():                       # ← NUOVO
+        message = (f"{name}: {count} window(s) '{' '.join(map(str, window))}' "  # ← NUOVO
+                   f"outside the optical area (control window), excluded from the "  # ← NUOVO
+                   f"calculation")                                               # ← NUOVO
+        wprint(message)                                                          # ← NUOVO
+        lprint(message, log_file)                                                # ← NUOVO
     lprint(f'Found {len(timeLines)} timelines',log_file)
 
     

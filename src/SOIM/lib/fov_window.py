@@ -149,6 +149,36 @@ def split_instruments(tokens, where=""):
     return instruments, windows
 
 
+# MICHELE2: finestra STC_FPA tutta fuori dalla zona ottica (nessun pixel in comune con le
+#   righe di STC-H o STC-L nei blocchi colonna 9-22): sono finestre di controllo, che non
+#   vedono il pianeta; vengono escluse dal calcolo invece di fermare SOIM. Una finestra
+#   solo in parte fuori (o a cavallo dei due canali) resta un errore in stc_window_fov
+def outside_optics(instrument, window):                                          # ← NUOVO
+    rule = window_rule(instrument)                                               # ← NUOVO
+    if rule["kind"] != "stc":                                                    # ← NUOVO
+        return False                                                             # ← NUOVO
+    l0, c0, l1, c1 = window                                                      # ← NUOVO
+    if l0 > l1 or c0 > c1:                                                       # ← NUOVO
+        return False  # finestra malformata: la segnala stc_window_fov           # ← NUOVO
+    b_first, b_last = rule["column_blocks"]                                      # ← NUOVO
+    if c1 < b_first or c0 > b_last:                                              # ← NUOVO
+        return True                                                              # ← NUOVO
+    return all(l1 < first or l0 > last                                           # ← NUOVO
+               for first, last in (c["lines"] for c in rule["channels"].values()))  # ← NUOVO
+
+
+# MICHELE2: toglie dalla riga della timeline gli strumenti con finestra fuori dalla zona
+#   ottica (vedi outside_optics). Restituisce strumenti e finestre rimasti e la lista
+#   degli esclusi (nome, finestra)
+def drop_control_windows(instruments, windows):                                  # ← NUOVO
+    dropped = [(name, windows[name]) for name in instruments                     # ← NUOVO
+               if name in windows and outside_optics(name, windows[name])]       # ← NUOVO
+    names = {name for name, _ in dropped}                                        # ← NUOVO
+    kept = [name for name in instruments if name not in names]                   # ← NUOVO
+    kept_windows = {k: v for k, v in windows.items() if k not in names}          # ← NUOVO
+    return kept, kept_windows, dropped                                           # ← NUOVO
+
+
 def window_text(window, instrument=""):                                          # ← NUOVO
     """Readable description of a window (for the log)."""
     if window is None:
