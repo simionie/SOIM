@@ -1,0 +1,187 @@
+--------- Checking Instrument file -------
+       C:\SOIM8.0\SOIM\MTP_STC_CM_MTP001-MTP010\MTP001\instruments_Dic.yml
+------------------------------------------
+Instruements read
++---------------------------+------+----------------------+
+|         Instrument        |      |        Amount        |
++---------------------------+------+----------------------+
+|  MPO_SIMBIO-SYS_HRIC_FPAN |      | [cyan]-121612[/cyan] |
+|  MPO_SIMBIO-SYS_HRIC_F550 |      | [cyan]-121611[/cyan] |
+|  MPO_SIMBIO-SYS_HRIC_F750 |      | [cyan]-121613[/cyan] |
+|  MPO_SIMBIO-SYS_HRIC_F880 |      | [cyan]-121614[/cyan] |
+| MPO_SIMBIO-SYS_STC-L_P700 |      | [cyan]-121625[/cyan] |
+| MPO_SIMBIO-SYS_STC-H_P700 |      | [cyan]-121626[/cyan] |
+| MPO_SIMBIO-SYS_STC-L_F920 |      | [cyan]-121623[/cyan] |
+| MPO_SIMBIO-SYS_STC-L_F550 |      | [cyan]-121624[/cyan] |
+| MPO_SIMBIO-SYS_STC-H_F420 |      | [cyan]-121627[/cyan] |
+| MPO_SIMBIO-SYS_STC-H_F750 |      | [cyan]-121628[/cyan] |
+|  MPO_SIMBIO-SYS_VIHI_FPA  |      | [cyan]-121630[/cyan] |
+|         MTM_MCAM1         |      | [cyan]-652950[/cyan] |
+|         MTM_MCAM2         |      | [cyan]-652960[/cyan] |
+|         MTM_MCAM3         |      | [cyan]-652970[/cyan] |
++---------------------------+------+----------------------+
+--------- Checking SCENARIO  file -------
+       C:\SOIM8.0\SOIM\MTP_STC_CM_MTP001-MTP010\MTP001\scenario_Dic.yml
+------------------------------------------
+Scenario read
++--------------+------+--------------------------------+
+|  Instrument  |      |             Amount             |
++--------------+------+--------------------------------+
+|   Orbiter    |      |  [cyan]BEPICOLOMBO MPO[/cyan]  |
+|    Target    |      |      [cyan]Mercury[/cyan]      |
+| Target Frame |      |    [cyan]IAU_Mercury[/cyan]    |
+| Antimeridiam |      |       [cyan]False[/cyan]       |
+|   DayMode    |      |      [cyan]DaySide[/cyan]      |
+|  ShapeSinc   |      | [cyan]DSK/UNPRIORITIZED[/cyan] |
+|  ShapeSbnd   |      | [cyan]DSK/UNPRIORITIZED[/cyan] |
+|    Light     |      |       [cyan]LT+S[/cyan]        |
++--------------+------+--------------------------------+
+--------- Reading timing file  file -------
+       C:\SOIM8.0\SOIM\MTP_STC_CM_MTP001-MTP010\MTP001\timeline_Dic.txt
+------------------------------------------
+Timeline #1
++-------------------------------+----------------------------------------------+
+|           Start Time          | 2027-03-14 02:43:52.0000 (858264301.1855469) |
+|            End Time           | 2027-04-11 10:59:33.0000 (860713242.1856447) |
+|             t_step            |                    10.0 s                    |
++-------------------------------+----------------------------------------------+
+| FoV MPO_SIMBIO-SYS_STC-L_F920 |                   full FoV                   |
+|            Duration           |           2448941.00 s= 40815.68 m           |
+|             N-Acq             |                    244895                    |
++-------------------------------+----------------------------------------------+
+Timeline #2
++-------------------------------+----------------------------------------------+
+|           Start Time          | 2027-03-14 02:43:52.0000 (858264301.1855469) |
+|            End Time           | 2027-04-11 10:59:33.0000 (860713242.1856447) |
+|             t_step            |                    10.0 s                    |
++-------------------------------+----------------------------------------------+
+| FoV MPO_SIMBIO-SYS_STC-L_F550 |                   full FoV                   |
+|            Duration           |           2448941.00 s= 40815.68 m           |
+|             N-Acq             |                    244895                    |
++-------------------------------+----------------------------------------------+
+Timeline #3
++-------------------------------+----------------------------------------------+
+|           Start Time          | 2027-03-14 02:43:52.0000 (858264301.1855469) |
+|            End Time           | 2027-04-11 10:59:33.0000 (860713242.1856447) |
+|             t_step            |                    10.0 s                    |
++-------------------------------+----------------------------------------------+
+| FoV MPO_SIMBIO-SYS_STC-H_F420 |                   full FoV                   |
+|            Duration           |           2448941.00 s= 40815.68 m           |
+|             N-Acq             |                    244895                    |
++-------------------------------+----------------------------------------------+
+Timeline #4
++-------------------------------+----------------------------------------------+
+|           Start Time          | 2027-03-14 02:43:52.0000 (858264301.1855469) |
+|            End Time           | 2027-04-11 10:59:33.0000 (860713242.1856447) |
+|             t_step            |                    10.0 s                    |
++-------------------------------+----------------------------------------------+
+| FoV MPO_SIMBIO-SYS_STC-H_F750 |                   full FoV                   |
+|            Duration           |           2448941.00 s= 40815.68 m           |
+|             N-Acq             |                    244895                    |
++-------------------------------+----------------------------------------------+
+Found 4 timelines
+--------- Loading Product file -------
+       C:\SOIM8.0\SOIM\MTP_STC_CM_MTP001-MTP010\MTP001\products.csv
+------------------------------------------
+1.
+      Instruments:MPO_SIMBIO-SYS_STC-L_P700
+      Name       :Time
+      Mode       :eo
+      PrintMode     :cc
+      to be printed in CSV
+      NOT to be printed in SHAPEFILE
+2.
+      Instruments:MPO_SIMBIO-SYS_STC-L_P700
+      Name       :Corn
+      Mode       :L
+      PrintMode     :n
+      NOT to be printed in CSV
+      NOT to be printed in SHAPEFILE
+3.
+      Instruments:MPO_SIMBIO-SYS_STC-L_P700
+      Name       :mta
+      Mode       :d
+      PrintMode     :c
+      to be printed in CSV
+      NOT to be printed in SHAPEFILE
+4.
+      Instruments:MPO_SIMBIO-SYS_STC-L_P700
+      Name       :Bor
+      Mode       :I
+      PrintMode     :c
+      to be printed in CSV
+      NOT to be printed in SHAPEFILE
+5.
+      Instruments:MPO_SIMBIO-SYS_STC-L_P700
+      Name       :PoG
+      Mode       :k
+      PrintMode     :c
+      to be printed in CSV
+      NOT to be printed in SHAPEFILE
+6.
+      Instruments:MPO_SIMBIO-SYS_STC-H_P700
+      Name       :Time
+      Mode       :eo
+      PrintMode     :cc
+      to be printed in CSV
+      NOT to be printed in SHAPEFILE
+7.
+      Instruments:MPO_SIMBIO-SYS_STC-H_P700
+      Name       :Corn
+      Mode       :L
+      PrintMode     :n
+      NOT to be printed in CSV
+      NOT to be printed in SHAPEFILE
+8.
+      Instruments:MPO_SIMBIO-SYS_STC-H_P700
+      Name       :mta
+      Mode       :d
+      PrintMode     :c
+      to be printed in CSV
+      NOT to be printed in SHAPEFILE
+9.
+      Instruments:MPO_SIMBIO-SYS_STC-H_P700
+      Name       :Bor
+      Mode       :I
+      PrintMode     :c
+      to be printed in CSV
+      NOT to be printed in SHAPEFILE
+10.
+      Instruments:MPO_SIMBIO-SYS_STC-H_P700
+      Name       :PoG
+      Mode       :k
+      PrintMode     :c
+      to be printed in CSV
+      NOT to be printed in SHAPEFILE
+List of product after validation:
+       Time(MPO_SIMBIO-SYS_STC-L_P700) [eo(cc)]
+      to be printed in CSV
+      NOT to be printed in SHAPEFILE
+       Corn(MPO_SIMBIO-SYS_STC-L_P700) [L(n)]
+      NOT to be printed in CSV
+      NOT to be printed in SHAPEFILE
+       mta(MPO_SIMBIO-SYS_STC-L_P700) [d(c)]
+      to be printed in CSV
+      NOT to be printed in SHAPEFILE
+       Bor(MPO_SIMBIO-SYS_STC-L_P700) [I(c)]
+      to be printed in CSV
+      NOT to be printed in SHAPEFILE
+       PoG(MPO_SIMBIO-SYS_STC-L_P700) [k(c)]
+      to be printed in CSV
+      NOT to be printed in SHAPEFILE
+       Time(MPO_SIMBIO-SYS_STC-H_P700) [eo(cc)]
+      to be printed in CSV
+      NOT to be printed in SHAPEFILE
+       Corn(MPO_SIMBIO-SYS_STC-H_P700) [L(n)]
+      NOT to be printed in CSV
+      NOT to be printed in SHAPEFILE
+       mta(MPO_SIMBIO-SYS_STC-H_P700) [d(c)]
+      to be printed in CSV
+      NOT to be printed in SHAPEFILE
+       Bor(MPO_SIMBIO-SYS_STC-H_P700) [I(c)]
+      to be printed in CSV
+      NOT to be printed in SHAPEFILE
+       PoG(MPO_SIMBIO-SYS_STC-H_P700) [k(c)]
+      to be printed in CSV
+      NOT to be printed in SHAPEFILE
+Applying STC dayside union across instruments

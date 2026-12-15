@@ -1,0 +1,46 @@
+[1;32m[[0m[32mINFO[0m[1;32m][0m -my_project_results- Detected the folder logs
+[1;32m[[0m[32mINFO[0m[1;32m][0m -my_project_results- Projects to be processed:
+[1;32m[[0m[32mINFO[0m[1;32m][0m -my_project_results-   my_project_results: 
+C:\SOIM8.[1;36m0[0m\SOIM\MTP_STC_CM_MTP001-MTP010\MTP001
+[1;32m[[0m[32mINFO[0m[1;32m][0m -my_project_results- Output folder: 
+C:\SOIM8.[1;36m0[0m\SOIM\MTP_STC_CM_MTP001-MTP010\MTP001\my_project_results
+[1;32m[[0m[32mINFO[0m[1;32m][0m -my_project_results- Detected the folder results
+[1;32m[[0m[32mINFO[0m[1;32m][0m -my_project_results- File instruments detected. 
+[35mC:\SOIM8.[0m[1;35m0[0m[35m\SOIM\MTP_STC_CM_MTP001-MTP010\MTP001\instruments_Dic.yml[0m
+[1;32m[[0m[32mINFO[0m[1;32m][0m -my_project_results- File timeline detected. 
+[35mC:\SOIM8.[0m[1;35m0[0m[35m\SOIM\MTP_STC_CM_MTP001-MTP010\MTP001\timeline_Dic.txt[0m
+[1;32m[[0m[32mINFO[0m[1;32m][0m -my_project_results- File scenario detected. 
+[35mC:\SOIM8.[0m[1;35m0[0m[35m\SOIM\MTP_STC_CM_MTP001-MTP010\MTP001\scenario_Dic.yml[0m
+[1;32m[[0m[32mINFO[0m[1;32m][0m -my_project_results- File products detected. 
+[35mC:\SOIM8.[0m[1;35m0[0m[35m\SOIM\MTP_STC_CM_MTP001-MTP010\MTP001\products.csv[0m
+[1;32m[[0m[32mINFO[0m[1;32m][0m List of product after validation:
+[1;32m[[0m[32mINFO[0m[1;32m][0m        [1;35mTime[0m[1m([0mMPO_SIMBIO-SYS_STC-L_P700[1m)[0m 
+[1;32m[[0m[32mINFO[0m[1;32m][0m       to be printed in CSV
+[1;32m[[0m[32mINFO[0m[1;32m][0m       NOT to be printed in SHAPEFILE
+[1;32m[[0m[32mINFO[0m[1;32m][0m        [1;35mCorn[0m[1m([0mMPO_SIMBIO-SYS_STC-L_P700[1m)[0m [1m[[0m[1;35mL[0m[1m([0mn[1m)[0m[1m][0m
+[1;32m[[0m[32mINFO[0m[1;32m][0m       NOT to be printed in CSV
+[1;32m[[0m[32mINFO[0m[1;32m][0m       NOT to be printed in SHAPEFILE
+[1;32m[[0m[32mINFO[0m[1;32m][0m        [1;35mmta[0m[1m([0mMPO_SIMBIO-SYS_STC-L_P700[1m)[0m 
+[1;32m[[0m[32mINFO[0m[1;32m][0m       to be printed in CSV
+[1;32m[[0m[32mINFO[0m[1;32m][0m       NOT to be printed in SHAPEFILE
+[1;32m[[0m[32mINFO[0m[1;32m][0m        [1;35mBor[0m[1m([0mMPO_SIMBIO-SYS_STC-L_P700[1m)[0m [1m[[0m[1;35mI[0m[1m([0mc[1m)[0m[1m][0m
+[1;32m[[0m[32mINFO[0m[1;32m][0m       to be printed in CSV
+[1;32m[[0m[32mINFO[0m[1;32m][0m       NOT to be printed in SHAPEFILE
+[1;32m[[0m[32mINFO[0m[1;32m][0m        [1;35mPoG[0m[1m([0mMPO_SIMBIO-SYS_STC-L_P700[1m)[0m 
+[1;32m[[0m[32mINFO[0m[1;32m][0m       to be printed in CSV
+[1;32m[[0m[32mINFO[0m[1;32m][0m       NOT to be printed in SHAPEFILE
+[1;32m[[0m[32mINFO[0m[1;32m][0m        [1;35mTime[0m[1m([0mMPO_SIMBIO-SYS_STC-H_P700[1m)[0m 
+[1;32m[[0m[32mINFO[0m[1;32m][0m       to be printed in CSV
+[1;32m[[0m[32mINFO[0m[1;32m][0m       NOT to be printed in SHAPEFILE
+[1;32m[[0m[32mINFO[0m[1;32m][0m        [1;35mCorn[0m[1m([0mMPO_SIMBIO-SYS_STC-H_P700[1m)[0m [1m[[0m[1;35mL[0m[1m([0mn[1m)[0m[1m][0m
+[1;32m[[0m[32mINFO[0m[1;32m][0m       NOT to be printed in CSV
+[1;32m[[0m[32mINFO[0m[1;32m][0m       NOT to be printed in SHAPEFILE
+[1;32m[[0m[32mINFO[0m[1;32m][0m        [1;35mmta[0m[1m([0mMPO_SIMBIO-SYS_STC-H_P700[1m)[0m 
+[1;32m[[0m[32mINFO[0m[1;32m][0m       to be printed in CSV
+[1;32m[[0m[32mINFO[0m[1;32m][0m       NOT to be printed in SHAPEFILE
+[1;32m[[0m[32mINFO[0m[1;32m][0m        [1;35mBor[0m[1m([0mMPO_SIMBIO-SYS_STC-H_P700[1m)[0m [1m[[0m[1;35mI[0m[1m([0mc[1m)[0m[1m][0m
+[1;32m[[0m[32mINFO[0m[1;32m][0m       to be printed in CSV
+[1;32m[[0m[32mINFO[0m[1;32m][0m       NOT to be printed in SHAPEFILE
+[1;32m[[0m[32mINFO[0m[1;32m][0m        [1;35mPoG[0m[1m([0mMPO_SIMBIO-SYS_STC-H_P700[1m)[0m 
+[1;32m[[0m[32mINFO[0m[1;32m][0m       to be printed in CSV
+[1;32m[[0m[32mINFO[0m[1;32m][0m       NOT to be printed in SHAPEFILE
