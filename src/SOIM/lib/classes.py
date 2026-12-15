@@ -1091,6 +1091,11 @@ class Timeline:
 
             # MICHELE2: i pezzi diurni conservano la finestra di pixel
             tln=Timeline(et0, et1, self.dt, [ins[index_ins]],True, windows=self.windows)  # ← NUOVO
+            # MICHELE2: il pezzo diurno contiene esattamente le acquisizioni originali dalla
+            #   prima all'ultima diurna (incluse). Prima veniva ricalcolato con
+            #   arange(et0, et1, dt), che esclude et1: si perdeva sempre l'ultima
+            #   acquisizione diurna (e un pezzo di una sola acquisizione restava vuoto)
+            tln.t = self.t[nextsunrise_index:nextsunset_index + 1].copy()       # ← NUOVO
             timelines.append(tln)
 
             d ,inc0=func_dayside_plus_inc(et0, p,fr, Bor) #remove inc
