@@ -208,6 +208,75 @@ def test_daylight_transitions(
     assert (filtered.t0, filtered.te) == expected
 
 
+def test_stc_dayside_uses_union_for_all_instrument_timelines(
+    project, fake_spice, tmp_path, monkeypatch
+):
+    from copy import copy
+
+    log = tmp_path / "run.log"
+    scenario = io.LoadScenarioFile(project / "scenario.yml", log)
+    scenario["Instruments"] = io.LoadInstrumentFile(project / "instruments.yml", log)
+    timelines = io.LoadTimingFile(project / "timeline.txt", log)
+    products = io.LoadProductsFile(project / "products.csv", scenario, log)
+    second = copy(timelines[0])
+    timelines[0].instr = ["HRIC"]
+    second.instr = ["STC"]
+    second.windows = {}
+
+    stc_product = Product("STC", "Boresight", "I", "0", False)
+    stc_product.addScenario(scenario)
+    products.append(stc_product)
+
+    monkeypatch.setattr(
+        dark,
+        "instrument_fov",
+        lambda ins, *_args: (ins, np.array([0]), None, None, None),
+    )
+    monkeypatch.setattr(
+        spice,
+        "sincpt",
+        lambda _method, _target, _et, _frame, _light, _obs, fov, _ray:
+            (np.array([0 if fov == "HRIC" else 1]), 0, np.zeros(3)),
+    )
+
+    def incidence_for_instrument(*args):
+        et = int(args[2])
+        instrument = int(args[-1][0])
+        dayside = (instrument == 0 and et < 2) or (instrument == 1 and et >= 2)
+        incidence = np.pi / 2 if instrument == 1 and et == 2 else (
+            np.pi / 3 if dayside else 2 * np.pi / 3
+        )
+        return 0, np.zeros(3), 0, incidence, 0
+
+    monkeypatch.setattr(spice, "ilumin", incidence_for_instrument)
+
+    filtered = dark.Verify_DarkSide(
+        [timelines[0], second], scenario, products, 1, log
+    )
+
+    assert [(timeline.instr, timeline.t0, timeline.te) for timeline in filtered] == [
+        (["HRIC"], 0, 4),
+        (["STC"], 0, 4),
+    ]
+
+    calls = {}
+    monkeypatch.setattr(
+        simulation, "Verify_DarkSide",
+        lambda *args: calls.update(oversampling=args[3]) or filtered,
+    )
+    monkeypatch.setattr(
+        simulation, "write_timeline_blocks",
+        lambda filtered_timelines, *_args: calls.update(written=filtered_timelines),
+    )
+    simulation.SOIM_simulation(
+        [timelines[0], second], "run", scenario, products, tmp_path,
+        False, False, False, False, True, log,
+    )
+
+    assert calls["oversampling"] == 1
+    assert calls["written"] == filtered
+
+
 def test_no_frame_connection_reports_instrument_and_epoch(
     project, fake_spice, tmp_path, monkeypatch
 ):

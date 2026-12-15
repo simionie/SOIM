@@ -74,6 +74,9 @@ metakernel's directory. Referenced kernels must already be available locally.
 Use `soim list` to check the project list before running. `soim run` applies
 the daylight filter and writes results and logs to the output directory
 (`output_soim` by default).
+For runs with multiple instruments, daylight filtering uses STC mode: an epoch
+is retained when at least one instrument has incidence at or below 90°. This
+keeps the filtered timeline limits aligned across the instrument outputs.
 
 Use `soim run --workers 4` to set the total simulation-worker budget. With
 fewer workers than projects, SOIM emits a warning and runs projects in batches.

@@ -21,6 +21,7 @@ from SOIM.lib.console import console
 from SOIM.lib.fov_window import instrument_fov                                   # ← NUOVO
 from SOIM.lib.spice_errors import epoch_context, report_spice_error, safe_et2utc, spice_call  # ← NUOVO
 from SOIM.lib.IO_functions import writeShapeFile
+from SOIM.lib.Verify_DarkSide import Verify_DarkSide, stc_dayside_required
 from SOIM.lib.simulator import (convert_Acqs2TabData, evalTimeline,
                                 solar_gravitational_parameter, timelog)
 from SOIM.lib.utility import MSG, eprint, lprint, print_dic, wprint, soimExit, appendHOR
@@ -184,16 +185,23 @@ def write_timeline_blocks(timelines, nowstr, scenario, products, path_results, m
 def SOIM_simulation(Timelines:list,nowstr,Scenario,Products,PATH_RESULTS,MERGE_TIMELINES,SHAPE_FILE,CSV_FILE,ANTI_MERIDAN,DAYSIDE,log_file:Path, *, executor=None, workers=1):
 
     if (DAYSIDE):
-
-        # Divisione della timeline in sottotimeline sul dayside 
-
-        if (len(Timelines)==1):
-            Timelines=Timelines[0].removeNights(Timelines[0].instr,Scenario,log_file)  
+        if stc_dayside_required(Timelines, Products, Scenario):
+            lprint("Applying STC dayside union across instruments", log_file)
+            oversampling = min(
+                [60] + [timeline.dt for timeline in Timelines if timeline.dt > 0]
+            )
+            Timelines = Verify_DarkSide(
+                Timelines, Scenario, Products, oversampling, log_file
+            )
         else:
-            TimelinesNewW=[]
-            for t in Timelines:
-                TimelinesNewW.extend(t.removeNights(t.instr,Scenario,log_file))  
-            Timelines=TimelinesNewW
+            # Keep the legacy per-instrument filter for single-instrument runs.
+            if (len(Timelines)==1):
+                Timelines=Timelines[0].removeNights(Timelines[0].instr,Scenario,log_file)
+            else:
+                TimelinesNewW=[]
+                for t in Timelines:
+                    TimelinesNewW.extend(t.removeNights(t.instr,Scenario,log_file))
+                Timelines=TimelinesNewW
     # List of Timelines 
     #  each dimeline is relative to 1 dayside and 1 instrument    
 

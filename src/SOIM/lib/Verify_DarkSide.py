@@ -10,7 +10,13 @@ from shapely.geometry import Point, Polygon
 # MICHELE: import per la gestione degli errori SPICE (modulo lib/spice_errors.py)
 from spiceypy.utils.exceptions import SpiceNOFRAMECONNECT, SpiceyError           # ← NUOVO
 
-from SOIM.lib.classes import Aquisition, Product, Timeline, listproducts
+from SOIM.lib.classes import (
+    Aquisition,
+    Product,
+    Timeline,
+    boresight_incidence,
+    listproducts,
+)
 from SOIM.lib.console import console
 # MICHELE2: FoV dello strumento, eventualmente ridotto a una finestra di pixel
 from SOIM.lib.fov_window import instrument_fov                                   # ← NUOVO
@@ -19,8 +25,102 @@ from SOIM.lib.utility import (appendHOR, eprint, lprint, missing_attitude_error,
                               wprint)
 
 
+def stc_dayside_required(Timelines, Products, Scenario):
+    """Detect when products or timelines use multiple instruments."""
+    known_instruments = Scenario.get("Instruments", {})
+    instruments = {
+        ins for timeline in Timelines for ins in timeline.instr
+        if ins in known_instruments
+    }
+    instruments.update(
+        product.instr for product in Products
+        if product.instr in known_instruments
+    )
+    return len(instruments) > 1
+
+
+def _verify_stc_dayside(Timelines, Scenario, SEC_OF_OVERSAMPLING, log_file):
+    """Keep acquisitions whenever at least one instrument is on the dayside."""
+    instrument_timelines = {}
+    for timeline in Timelines:
+        for ins in timeline.instr:
+            instrument_timelines.setdefault(ins, []).append(timeline)
+
+    sample_epochs = []
+    for timeline in Timelines:
+        sampled = np.arange(timeline.t0, timeline.te, SEC_OF_OVERSAMPLING)
+        if timeline.t.size:
+            sampled = np.append(sampled, timeline.t[-1])
+        sample_epochs.extend(sampled.tolist())
+    sample_epochs = np.unique(sample_epochs)
+
+    fovs = {}
+    for ins, timelines_for_instrument in instrument_timelines.items():
+        idinstr = Scenario["Instruments"][ins]
+        p = Product(idinstr, "Boresight", "I", "0", False)
+        p.addScenario(Scenario)
+        for timeline in timelines_for_instrument:
+            fovs[(ins, id(timeline))] = (
+                timeline,
+                p,
+                *instrument_fov(ins, idinstr, timeline.window(ins))[:2],
+            )
+
+    dayside = np.zeros(sample_epochs.size, dtype=bool)
+    for index, et in enumerate(sample_epochs):
+        for timeline, product, frame, boresight in fovs.values():
+            if timeline.t0 <= et <= timeline.te:
+                incidence = boresight_incidence(et, product, frame, boresight)
+                if np.degrees(incidence) <= 90:
+                    dayside[index] = True
+                    break
+
+    intervals = []
+    interval_start = None
+    for et, is_dayside in zip(sample_epochs, dayside):
+        if is_dayside and interval_start is None:
+            interval_start = et
+        elif not is_dayside and interval_start is not None:
+            intervals.append((interval_start, et))
+            interval_start = None
+    if interval_start is not None:
+        intervals.append((interval_start, max(timeline.te for timeline in Timelines)))
+
+    filtered = []
+    for timeline in Timelines:
+        for interval_start, interval_stop in intervals:
+            start = max(interval_start, timeline.t0)
+            stop = min(interval_stop, timeline.te)
+            if stop > start:
+                for ins in timeline.instr:
+                    filtered.append(
+                        Timeline(
+                            start, stop, timeline.dt, [ins], True,
+                            windows=timeline.windows,
+                        )
+                    )
+
+    lprint(
+        f"STC dayside union retained {len(intervals)} common interval(s) "
+        f"for {len(instrument_timelines)} instrument(s)",
+        log_file,
+    )
+    if not filtered:
+        message = (
+            "No timeline passed the daylight filter. "
+            "Simulation stopped before writing CSV or shapefile results."
+        )
+        lprint(message, log_file)
+        raise click.ClickException(message)
+    return filtered
+
+
 def Verify_DarkSide(Timelines,Scenario,Products,SEC_OF_OVERSAMPLING,log_file):
 
+    if stc_dayside_required(Timelines, Products, Scenario):
+        return _verify_stc_dayside(
+            Timelines, Scenario, SEC_OF_OVERSAMPLING, log_file
+        )
 
     t0=time.time()
     metsinc_=Scenario["ShapeSinc"]
