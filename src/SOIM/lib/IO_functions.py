@@ -184,6 +184,10 @@ def LoadScenarioFile(SCENFILE,log_file:Path):
         # MICHELE2: corretto il refuso "DayModel": il default non veniva mai usato
         dic["DayMode"]="AllSide"                                                 # ← NUOVO
 
+    # MICHELE2: tag facoltativo SpacecraftFrame (es. 'MPO_SPACECRAFT_PLAN'): frame dello
+    #   spacecraft a cui agganciare gli strumenti; se manca si usa quello dei kernel
+    #   (MPO_SPACECRAFT). Applicato dopo il caricamento dei kernel, solo in memoria
+    #   (vedi lib/spacecraft_frame.py)
     if "Antimeridiam" not in dic.keys():        
         wprint("Antimeridiam: Antimeridiam is define True ")
         dic["Antimeridiam"]=True  

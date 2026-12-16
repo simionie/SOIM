@@ -20,6 +20,8 @@ from SOIM.lib.IO_functions import *
 # MICHELE: aggiunto stamp (prefisso data ora soim per i messaggi [INFO])
 from SOIM.lib.utility import MSG, appendHOR, eprint, lprint, print_dic, soimExit, stamp, wprint  # ← NUOVO
 from SOIM.lib.Verify_DarkSide import Verify_DarkSide
+# MICHELE2: frame dello spacecraft scelto nello scenario (SpacecraftFrame)
+from SOIM.lib.spacecraft_frame import apply_spacecraft_frame                    # ← NUOVO
 from SOIM.SOIM_simulation import SOIM_simulation, SOIM_simulationFOOTPRINT, listproducts
 from SOIM.lib.classes import has_print_mode_bc,has_print_mode_bs
 
@@ -65,6 +67,13 @@ def main(
             InstFK = LoadInstrumentFile(INSFILE,log_file)
             Scenario = LoadScenarioFile(SCEFILE, log_file)
             Scenario['Instruments'] = InstFK
+            # MICHELE2: frame dello spacecraft scelto nello scenario (tag SpacecraftFrame, es.
+            #   'MPO_SPACECRAFT_PLAN'): gli strumenti vengono ricollegati a quel frame solo in
+            #   memoria, i kernel non sono modificati (vedi lib/spacecraft_frame.py)
+            relinked = apply_spacecraft_frame(Scenario)                          # ← NUOVO
+            if relinked:                                                         # ← NUOVO
+                lprint(f"SpacecraftFrame: {len(relinked)} frame variables set for "  # ← NUOVO
+                       f"{Scenario['SpacecraftFrame']}", log_file)               # ← NUOVO
             Timelines = LoadTimingFile(TIMFILE,log_file)
             Products = LoadProductsFile(PROFILE, Scenario,log_file)
             Products, InstrUsed = VelidateProducts( Products,log_file)  # controllare gerarchia

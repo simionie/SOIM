@@ -1,0 +1,5 @@
+HRIC_Target_DeepScan: ../SOIM-prjs/MTP001/HRIC_Target_DeepScan
+STC_GlobalMapping_DeepScan: ../SOIM-prjs/MTP001/STC_GlobalMapping_DeepScan
+STC_Target_DeepScan: ../SOIM-prjs/MTP001/STC_Target_DeepScan
+VIHI_Target_DeepScan: ../SOIM-prjs/MTP001/VIHI_Target_DeepScan
+VIHI_GlobalMapping_DeepScan: ../SOIM-prjs/MTP001/VIHI_GlobalMapping_DeepScan
