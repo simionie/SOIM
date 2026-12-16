@@ -19,6 +19,8 @@ from SOIM.lib.classes import Aquisition, Product, listproducts,Timeline
 from SOIM.lib.console import console
 # MICHELE2: FoV dello strumento, eventualmente ridotto a una finestra di pixel
 from SOIM.lib.fov_window import instrument_fov                                   # ← NUOVO
+# MICHELE2: frame dello spacecraft scelto nello scenario (SpacecraftFrame)
+from SOIM.lib.spacecraft_frame import apply_spacecraft_frame                    # ← NUOVO
 from SOIM.lib.spice_errors import epoch_context, report_spice_error, safe_et2utc, spice_call  # ← NUOVO
 from SOIM.lib.IO_functions import writeShapeFile
 from SOIM.lib.Verify_DarkSide import Verify_DarkSide, stc_dayside_required
@@ -101,6 +103,8 @@ def evaluate_timeline_block(
     progress_callback=None,
     defer_wait=False,
 ):
+    # Apply the selected spacecraft frame once in each worker process.
+    apply_spacecraft_frame(scenario)
     wait_estimates = []
     wait_callback = wait_estimates.append if defer_wait else None
     acquisitions, *counters = evalTimeline(
