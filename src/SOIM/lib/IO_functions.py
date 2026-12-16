@@ -504,12 +504,25 @@ def writeShapeFile(namefile,title_cols1,title_cols2,title_cols3,risTIME,START_CO
         return
 
     poly=[]
+    # MICHELE2: acquisizioni senza footprint (almeno un angolo del FoV non interseca il
+    #   pianeta, es. STC che guarda lo spazio oltre il lembo): angoli NaN. Prima
+    #   Polygon() andava in errore (GEOSException "Points of LinearRing do not form a
+    #   closed linestring") e il run si fermava. Ora la riga resta nello shapefile con i
+    #   suoi attributi (come nel CSV) ma con geometria vuota, e il log riporta quante sono
+    no_footprint = 0                                                             # ← NUOVO
     for i in range(0,LEN):
         latitudes=Lat_coord[i]    # dipende dalla struttura
-        longitudes=Long_coord[i] 
-        polygon = Polygon(zip(longitudes, latitudes, strict=True))                               # REMOVE *123#[(START_CORNERS+1):(STEP_CORNERS*4+START_CORNERS):STEP_CORNERS]
+        longitudes=Long_coord[i]
+        if not np.all(np.isfinite(np.asarray([*latitudes, *longitudes], dtype=float))):  # ← NUOVO
+            poly.append(None)                                                    # ← NUOVO
+            no_footprint += 1                                                    # ← NUOVO
+            continue                                                             # ← NUOVO
+        polygon =Polygon(zip(longitudes, latitudes, strict=True))                               # REMOVE *123#[(START_CORNERS+1):(STEP_CORNERS*4+START_CORNERS):STEP_CORNERS]
         poly.append(polygon)
         #poly.append(footprint_polygon(latitudes, longitudes))
+    if no_footprint:                                                             # ← NUOVO
+        lprint(f"{no_footprint} acquisitions without footprint (FoV not fully on the "  # ← NUOVO
+               f"target): written with empty geometry", log_file)               # ← NUOVO
     poly = gpd.GeoSeries(poly)  
 
     newdata = gpd.GeoDataFrame(data=data,geometry=poly,crs=crs_string)
