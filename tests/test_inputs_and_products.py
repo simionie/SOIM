@@ -30,6 +30,19 @@ def test_yaml_includes_and_scenario_defaults(tmp_path):
     assert config["ShapeSbnd"] == "INTERCEPT/ELLIPSOID" and config["Light"] == "LT+S"
 
 
+def test_shape_sbnd_bare_dsk_method_is_normalized(tmp_path):
+    folder = tmp_path / "scenario.yml"
+    folder.write_text(
+        "Instruments:\n"
+        "  HRIC: -121600\n"
+        "ShapeSbnd: DSK/UNPRIORITIZED\n"
+    )
+
+    config = io.LoadScenarioFile(folder, tmp_path / "log")
+
+    assert config["ShapeSbnd"] == "INTERCEPT/DSK/UNPRIORITIZED"
+
+
 def test_project_input_cardinality(tmp_path):
     with pytest.raises(SystemExit):
         io.checkPrjTxtItem("demo", tmp_path, "scenario", "yml", False)
@@ -83,6 +96,16 @@ def test_output_modes_and_hidden_boresight(tmp_path, scenario):
         io.VelidateProducts([Product("HRIC", "Corners", "L", "z")])
     with pytest.raises(SystemExit):
         Product("HRIC", "Corn", "LR", "b")
+
+
+def test_sbnd_alias_is_a_subnadiral_product(scenario):
+    product = Product("HRIC", "SbNd", "L", "c")
+    product.addScenario(scenario)
+
+    assert product.name == "SbNd"
+    assert product.subnadiral
+    assert product.surface_fields() == ["latitude", "longitude"]
+    assert product.getPrintMode()[0] == [True, True]
 
 
 @pytest.mark.parametrize(

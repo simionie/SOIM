@@ -29,6 +29,40 @@ from SOIM.lib.utility import (appendHOR, eprint, lprint, print_dic, soimExit,
                               wprint)
 from SOIM.lib.geometry_correction import correct_meridian
 
+
+class _RunProgress:
+    def __init__(self, total_epochs):
+        self.total_epochs = total_epochs
+        self.processed_epochs = 0
+        self.reported_percent = 0
+        if self.total_epochs:
+            console.print(f"{MSG.INFO} Status 0%")
+
+    def advance(self, completed_epochs):
+        if not self.total_epochs:
+            return 0
+        self.processed_epochs = min(
+            self.total_epochs, self.processed_epochs + completed_epochs
+        )
+        percent = self.processed_epochs * 100 // self.total_epochs
+        milestone = min(percent // 10 * 10, 90)
+        if milestone > self.reported_percent:
+            self.reported_percent = milestone
+            console.print(f"{MSG.INFO} Status {milestone}%")
+        return percent
+
+    def finish(self):
+        if self.total_epochs and self.reported_percent < 100:
+            self.reported_percent = 100
+            console.print(f"{MSG.INFO} Status 100%")
+
+
+def _product_summary(products):
+    return " ".join(
+        f"|{index}.{product.name}" for index, product in enumerate(products, start=1)
+    )
+
+
 # Python program to convert a list to string
 def list2str(l,tab):
  
@@ -56,18 +90,36 @@ def list2str(l,tab):
 
 
 
-def evaluate_timeline_block(epochs, instrument, fov, products, scenario, first_instrument, sun_gm):
+def evaluate_timeline_block(
+    epochs,
+    instrument,
+    fov,
+    products,
+    scenario,
+    first_instrument,
+    sun_gm,
+    progress_callback=None,
+    defer_wait=False,
+):
+    wait_estimates = []
+    wait_callback = wait_estimates.append if defer_wait else None
     acquisitions, *counters = evalTimeline(
         SimpleNamespace(t=epochs), instrument, fov[0], products, scenario, *fov[1:],
         sun_gm=sun_gm,
+        progress_callback=progress_callback,
+        wait_callback=wait_callback,
     )
     table = convert_Acqs2TabData(
         acquisitions, [], [], [], products, instrument, first_instrument, [], False
     )
+    if defer_wait:
+        return table, counters, wait_estimates[0] if wait_estimates else None
     return table, counters
 
 
-def ordered_timeline_blocks(epochs, instrument, fov, products, scenario, sun_gm, executor, workers):
+def ordered_timeline_blocks(
+    epochs, instrument, fov, products, scenario, sun_gm, executor, workers, progress=None
+):
     block_size = 4096
     blocks = iter(
         epochs[start : start + block_size]
@@ -75,7 +127,16 @@ def ordered_timeline_blocks(epochs, instrument, fov, products, scenario, sun_gm,
     )
     if executor is None or len(epochs) <= block_size:
         for block in blocks:
-            yield evaluate_timeline_block(block, instrument, fov, products, scenario, True, sun_gm)
+            yield evaluate_timeline_block(
+                block,
+                instrument,
+                fov,
+                products,
+                scenario,
+                True,
+                sun_gm,
+                progress.advance if progress else None,
+            )
         return
 
     pending = deque()
@@ -90,23 +151,39 @@ def ordered_timeline_blocks(epochs, instrument, fov, products, scenario, sun_gm,
                     exhausted = True
                     break
                 pending.append(
-                    executor.submit(
-                        evaluate_timeline_block,
-                        block,
-                        instrument,
-                        fov,
-                        products,
-                        scenario,
-                        True,
-                        sun_gm,
+                    (
+                        executor.submit(
+                            evaluate_timeline_block,
+                            block,
+                            instrument,
+                            fov,
+                            products,
+                            scenario,
+                            True,
+                            sun_gm,
+                            None,
+                            progress is not None,
+                        ),
+                        len(block),
                     )
                 )
             if pending:
-                future = pending.popleft()
+                future, block_epochs = pending.popleft()
             else:
                 continue
             try:
-                yield future.result()
+                result = future.result()
+                if progress:
+                    percent = progress.advance(block_epochs)
+                    if len(result) == 3:
+                        table, counters, estimated_seconds = result
+                        if estimated_seconds is not None:
+                            wprint(
+                                f"Wait {timelog(estimated_seconds)} "
+                                f"| Status {percent}%"
+                            )
+                        result = table, counters
+                yield result
             # MICHELE: errori gia' riportati da SOIM (es. errori SPICE): uscita senza traceback
             except click.ClickException:                                         # ← NUOVO
                 raise  # already reported (e.g. SPICE failure)                   # ← NUOVO
@@ -114,12 +191,12 @@ def ordered_timeline_blocks(epochs, instrument, fov, products, scenario, sun_gm,
                 console.print_exception(show_locals=True)
                 raise
     finally:
-        for future in pending:
+        for future, _ in pending:
             future.cancel()
 
 
 def write_timeline_blocks(timelines, nowstr, scenario, products, path_results, merge, shape_file,csv_file, log_file,
-                          sun_gm, executor, workers):
+                          sun_gm, executor, workers, progress):
     started = time.perf_counter()
     published = set()
     with TemporaryDirectory(dir=path_results, prefix=".soim-") as staging:
@@ -150,7 +227,15 @@ def write_timeline_blocks(timelines, nowstr, scenario, products, path_results, m
             #console.print(f"Evaluating timeline {index} instrument: {instrument}")
             counts = np.zeros(6, dtype=int)
             for table, counters in ordered_timeline_blocks(
-                timeline.t, instrument, fov, selected_products, scenario, sun_gm, executor, workers
+                timeline.t,
+                instrument,
+                fov,
+                selected_products,
+                scenario,
+                sun_gm,
+                executor,
+                workers,
+                progress,
             ):
                 rows, titles1, titles2, titles3, csv_mask, shp_mask, first_corner, corner_step = table
                 append = csv_path in published
@@ -205,17 +290,17 @@ def SOIM_simulation(Timelines:list,nowstr,Scenario,Products,PATH_RESULTS,MERGE_T
     # List of Timelines 
     #  each dimeline is relative to 1 dayside and 1 instrument    
 
-    
-    
     t0=time.time()
+    progress = _RunProgress(sum(len(timeline.t) for timeline in Timelines))
     sun_gm = solar_gravitational_parameter() if any(p.mta for p in Products) else None
     instruments = {tuple(timeline.instr) for timeline in Timelines}
     if (instruments and all(len(item) == 1 for item in instruments) and not ANTI_MERIDAN
             and (not MERGE_TIMELINES or len(instruments) == 1)):
         write_timeline_blocks(
             Timelines,nowstr, Scenario, Products, PATH_RESULTS, MERGE_TIMELINES, SHAPE_FILE,CSV_FILE,
-            log_file, sun_gm, executor, workers,
+            log_file, sun_gm, executor, workers, progress,
         )
+        progress.finish()
         return
 
     #Timelines divse per instruments 
@@ -292,23 +377,19 @@ def SOIM_simulation(Timelines:list,nowstr,Scenario,Products,PATH_RESULTS,MERGE_T
             with open(log_file,'a') as fl: #output document ris
                 fl.write(f"------- Running sub-timeline <{ntimeline+1}> ---------\n")
             
-            n_p=1
-            lprint('   |Required products:', log_file,True)
-            for p in listprod:                                                                  
-                lprint('   |'+str(n_p)+'.'+p.name, log_file,True)
+            lprint(f"   |Required products: {_product_summary(listprod)}", log_file, True)
+            for p in listprod:
                 p.print(compact=True, log_file=log_file)
-                n_p=n_p+1
-            lprint('   |End Required products for the instrument', log_file,True)
-            lprint('   Analizing...', log_file,True)
 
-            console.print("Evaluating timeline or orbit")
+            console.print(f"{MSG.INFO} Evaluating timeline or orbit")
 
             if executor is None or ANTI_MERIDAN or len(tl.t) <= 4096:
                 Aquisitions, *counters = evalTimeline(
                     tl, current_ins, FOVBoundaryVectors, listprod, Scenario, fr, Bor, vh_pix, vw_pix,
                     sun_gm=sun_gm,
+                    progress_callback=progress.advance,
                 )
-                console.print("Converting table")
+                console.print(f"{MSG.INFO} Converting table")
                 table = convert_Acqs2TabData(
                     Aquisitions, [], [], [], listprod, current_ins, first_ins, [], firstimeline
                 )
@@ -321,6 +402,7 @@ def SOIM_simulation(Timelines:list,nowstr,Scenario,Products,PATH_RESULTS,MERGE_T
                     executor.submit(
                         evaluate_timeline_block, tl.t[start:start + 4096],
                         current_ins, fov, listprod, Scenario, first_ins, sun_gm,
+                        None, progress is not None,
                     )
                     for start in range(0, len(tl.t), 4096)
                 ]
@@ -329,7 +411,19 @@ def SOIM_simulation(Timelines:list,nowstr,Scenario,Products,PATH_RESULTS,MERGE_T
                 Aquisitions = []
                 counters = [0] * 6
                 for index, block in enumerate(blocks):
-                    table, block_counters = block.result()
+                    block_result = block.result()
+                    estimated_seconds = None
+                    if len(block_result) == 3:
+                        table, block_counters, estimated_seconds = block_result
+                    else:
+                        table, block_counters = block_result
+                    percent = progress.advance(
+                        min(4096, len(tl.t) - index * 4096)
+                    )
+                    if estimated_seconds is not None:
+                        wprint(
+                            f"Wait {timelog(estimated_seconds)} | Status {percent}%"
+                        )
                     rows, *metadata = table
                     if index == 0:
                         titles1, titles2, titles3, print_c, print_s, START_CORNERS, STEP_CORNERS = metadata
@@ -423,6 +517,7 @@ def SOIM_simulation(Timelines:list,nowstr,Scenario,Products,PATH_RESULTS,MERGE_T
     lprint("Simulation and save ended", log_file)
     t_end=time.time()-t0
     lprint("Time required "+str(t_end/60)+" m ", log_file)
+    progress.finish()
     
 
 
@@ -434,6 +529,9 @@ def SOIM_simulationFOOTPRINT(Timelines:list,Scenario,Products,PATH_RESULTS,log_f
 
 
     t0=time.time()
+    progress = _RunProgress(
+        sum(len(timeline.t) * len(timeline.instr) for timeline in Timelines)
+    )
     metsinc_=Scenario["ShapeSinc"]
     metsbnd_=Scenario["ShapeSbnd"]
     tar_=Scenario["Target"]
@@ -588,12 +686,6 @@ def SOIM_simulationFOOTPRINT(Timelines:list,Scenario,Products,PATH_RESULTS,log_f
                             index=index+1
                         acq.add_corners(lat,long)
                         
-                if (net==1):
-                    elapsed = time.time() - t
-                    wprint('Wait '+timelog(elapsed*len(tl.t)))
-                net=net+1
-
-
 # END ACQUSIRION
 #
                 risINS.append(risET)
@@ -602,6 +694,14 @@ def SOIM_simulationFOOTPRINT(Timelines:list,Scenario,Products,PATH_RESULTS,log_f
                     acqs=correct_antimer(acq)
 
                 Acquisitions.append(acq)
+                progress_percent = progress.advance(1)
+                if net == 1:
+                    elapsed = time.time() - t
+                    wprint(
+                        f"Wait {timelog(elapsed * len(tl.t))} "
+                        f"| Status {progress_percent}%"
+                    )
+                net=net+1
                 first_et=False
 
             risTIME=appendHOR(risTIME,risINS)
@@ -643,6 +743,7 @@ def SOIM_simulationFOOTPRINT(Timelines:list,Scenario,Products,PATH_RESULTS,log_f
     lprint("Done", log_file)
     t_end=time.time()-t0
     lprint('Time required '+str(t_end)+'[s]', log_file)
+    progress.finish()
     
 
 

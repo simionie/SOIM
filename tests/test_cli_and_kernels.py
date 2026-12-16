@@ -275,8 +275,90 @@ def test_installed_starter_metadata_and_help():
     assert starter_entry.value == "SOIM.starter:main"
     result = CliRunner().invoke(starter_entry.load(), ["--help"])
     assert result.exit_code == 0
-    for option in ("--project", "--name", "--metakernel", "--dayside", "--workers"):
+    for option in (
+        "--project",
+        "--name",
+        "--metakernel",
+        "--dayside",
+        "--show-debug",
+        "--workers",
+    ):
         assert option in result.output
+
+
+def test_starter_debug_option_enables_messages_only_during_run(tmp_path, monkeypatch):
+    from os import environ
+
+    from SOIM import starter
+
+    observed_debug_values = []
+    monkeypatch.delenv("SOIM_DEBUG", raising=False)
+    monkeypatch.setattr(starter, "load_config", lambda _: (tmp_path / "soim.toml", {}))
+    monkeypatch.setattr(
+        starter, "prepare_metakernel", lambda *args: ("sample.tm", None)
+    )
+    monkeypatch.setattr(
+        starter,
+        "core_soim",
+        lambda *args, **kwargs: (
+            observed_debug_values.append(environ.get("SOIM_DEBUG")) or []
+        ),
+    )
+
+    runner = CliRunner()
+    result_without_flag = runner.invoke(starter.main, ["--project", str(tmp_path)])
+    result_with_flag = runner.invoke(
+        starter.main, ["--project", str(tmp_path), "--show-debug"]
+    )
+
+    assert result_without_flag.exit_code == 0, (
+        result_without_flag.output,
+        result_without_flag.exception,
+    )
+    assert result_with_flag.exit_code == 0, (
+        result_with_flag.output,
+        result_with_flag.exception,
+    )
+    assert observed_debug_values == ["0", "1"]
+    assert "SOIM_DEBUG" not in environ
+
+
+def test_wprint_is_silent_unless_debug_is_enabled(monkeypatch):
+    from io import StringIO
+
+    from SOIM.lib import utility
+
+    output = StringIO()
+    monkeypatch.setattr(utility.console, "file", output)
+    monkeypatch.delenv("SOIM_DEBUG", raising=False)
+
+    utility.wprint("debug details")
+    assert output.getvalue() == ""
+
+    monkeypatch.setenv("SOIM_DEBUG", "1")
+    utility.wprint("debug details")
+    assert "debug details" in output.getvalue()
+
+
+def test_debug_console_output_is_written_to_terminal_and_log(monkeypatch):
+    import sys
+    from io import StringIO
+
+    from SOIM import core
+
+    terminal_output = StringIO()
+    terminal_log = StringIO()
+    monkeypatch.setattr(sys, "stdout", terminal_output)
+    monkeypatch.delenv("SOIM_DEBUG", raising=False)
+    assert core._console_output(terminal_log) is terminal_log
+
+    monkeypatch.setenv("SOIM_DEBUG", "1")
+    monkeypatch.setattr(core.console, "file", core._console_output(terminal_log))
+
+    core.console.print("debug details")
+
+    assert "debug details" in terminal_output.getvalue()
+    assert "debug details" in terminal_log.getvalue()
 
 
 def test_readme_version_badge_matches_installed_package():

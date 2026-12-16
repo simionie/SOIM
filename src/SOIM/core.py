@@ -24,6 +24,29 @@ from SOIM.SOIM_simulation import SOIM_simulation, SOIM_simulationFOOTPRINT, list
 from SOIM.lib.classes import has_print_mode_bc,has_print_mode_bs
 
 
+class _ConsoleTee:
+    def __init__(self, *streams):
+        self.streams = streams
+
+    def write(self, text):
+        for stream in self.streams:
+            stream.write(text)
+        return len(text)
+
+    def flush(self):
+        for stream in self.streams:
+            stream.flush()
+
+    def isatty(self):
+        return any(stream.isatty() for stream in self.streams if hasattr(stream, "isatty"))
+
+
+def _console_output(terminal_log):
+    if environ.get("SOIM_DEBUG") == "1":
+        return _ConsoleTee(terminal_log, sys.stdout)
+    return terminal_log
+
+
 def main(
     # MICHELE: aggiunto projects = lista dei progetti da scrivere nel log del terminale
     name: str, project: Path, output_folder: Path, suppress: bool, *, executor=None, workers=1,  # ← NUOVO
@@ -39,7 +62,7 @@ def main(
     # MICHELE: secondo file di log per l'output del terminale (estensione .log invece di .txt)
     terminal_log = path_log / "terminal-log.log"                                 # ← NUOVO
     with open(terminal_log, "w", encoding="utf-8") as terminal_fh:               # ← NUOVO
-        console.file = terminal_fh                                               # ← NUOVO
+        console.file = _console_output(terminal_fh)
         try:                                                                     # ← NUOVO
             console.print(f"{MSG.INFO} -{name}- Detected the folder logs")       # ← NUOVO
             # MICHELE: lista dei progetti e cartella di output, prima stampate sul terminale

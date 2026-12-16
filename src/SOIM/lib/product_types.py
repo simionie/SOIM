@@ -3,7 +3,7 @@
 # Internal output label, Product flag, and aliases with the preferred name first.
 PRODUCT_TYPES = (
     ("Bor", "boresight", ("Boresight", "boresight", "BORESIGHT")),
-    ("SbNd", "subnadiral", ("Subnadiral", "subnadiral", "SUBNADIRAL")),
+    ("SbNd", "subnadiral", ("SbNd", "Subnadiral", "subnadiral", "SUBNADIRAL")),
     ("Corn", "corners", ("Corners", "corners", "CORNERS")),
     ("PoG", "pog", ("Pog", "pog", "POG", "PoG")),
     ("Vel@B", "vel", ("VelBor", "velbor", "VELBOR")),

@@ -79,6 +79,111 @@ def test_core_project_generates_csv(project, fake_spice, tmp_path):
     assert list(out.glob("*.shp")) == []
 
 
+def test_run_progress_reports_every_ten_percent(monkeypatch):
+    import re
+    from io import StringIO
+
+    output = StringIO()
+    monkeypatch.setattr(simulation.console, "file", output)
+    progress = simulation._RunProgress(10)
+
+    for _ in range(10):
+        progress.advance(1)
+    progress.finish()
+
+    assert re.findall(r"Status \d+%", output.getvalue()) == [
+        "Status 0%",
+        "Status 10%",
+        "Status 20%",
+        "Status 30%",
+        "Status 40%",
+        "Status 50%",
+        "Status 60%",
+        "Status 70%",
+        "Status 80%",
+        "Status 90%",
+        "Status 100%",
+    ]
+
+
+def test_required_products_are_summarized_on_one_line():
+    from types import SimpleNamespace
+
+    products = [SimpleNamespace(name=name) for name in ("Time", "Corn", "mta")]
+
+    assert simulation._product_summary(products) == "|1.Time |2.Corn |3.mta"
+
+
+def test_wait_message_includes_current_run_percent(
+    project, fake_spice, tmp_path, monkeypatch
+):
+    log = tmp_path / "run.log"
+    scenario = io.LoadScenarioFile(project / "scenario.yml", log)
+    scenario["Instruments"] = io.LoadInstrumentFile(project / "instruments.yml", log)
+    products, _ = io.VelidateProducts(
+        io.LoadProductsFile(project / "products.csv", scenario, log), log
+    )
+    timelines = io.LoadTimingFile(project / "timeline.txt", log)
+    bore, corners = fake_spice
+    progress = []
+    wait_messages = []
+
+    def report_progress(completed_epochs):
+        progress.append(completed_epochs)
+        return len(progress) * 100 // len(timelines[0].t)
+
+    monkeypatch.setattr(simulator, "wprint", wait_messages.append)
+    simulator.evalTimeline(
+        timelines[0],
+        "HRIC",
+        corners,
+        products[:-1],
+        scenario,
+        "HRIC",
+        bore,
+        np.zeros(3),
+        np.zeros(3),
+        progress_callback=report_progress,
+    )
+
+    assert len(progress) == len(timelines[0].t)
+    assert len(wait_messages) == 1
+    assert f"| Status {100 // len(timelines[0].t)}%" in wait_messages[0]
+
+
+def test_parallel_wait_message_includes_completed_percent(monkeypatch):
+    wait_messages = []
+    completed_percent = []
+
+    class InlineExecutor:
+        def submit(self, function, *args):
+            future = Future()
+            future.set_result(function(*args))
+            return future
+
+    class Progress:
+        def advance(self, epochs):
+            completed_percent.append(epochs)
+            return len(completed_percent) * 10
+
+    monkeypatch.setattr(
+        simulation,
+        "evaluate_timeline_block",
+        lambda epochs, *_: (epochs.tolist(), [], 0.03),
+    )
+    monkeypatch.setattr(simulation, "wprint", wait_messages.append)
+
+    blocks = simulation.ordered_timeline_blocks(
+        np.arange(4097), "HRIC", None, [], {}, None, InlineExecutor(), 1, Progress()
+    )
+    list(blocks)
+
+    assert completed_percent == [4096, 1]
+    assert len(wait_messages) == 2
+    assert "| Status 10%" in wait_messages[0]
+    assert "| Status 20%" in wait_messages[1]
+
+
 def test_parallel_blocks_match_serial(project, fake_spice, tmp_path, monkeypatch):
     # Extend past a block boundary without depending on spacecraft kernels.
     before = simulation.evaluate_timeline_block
@@ -172,6 +277,7 @@ def test_two_instruments_keep_their_columns_in_per_timeline_export(
         False,
         tmp_path / "run.log",
     )
+    assert "|Required products: |1." in (tmp_path / "run.log").read_text()
     rows = read_csv(next(tmp_path.glob("timeline_*.csv")))
     assert rows[0][-2:] == ["STC", "STC"]
     assert rows[2][-2:] == ["La[°]", "Lo[°]"]

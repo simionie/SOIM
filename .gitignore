@@ -8,6 +8,7 @@ htmlcov/
 /my_local_project/
 /my_project/
 /projects/my_project/
+/projects/
 /output_soim/
 __pycache__/
 .DS_Store

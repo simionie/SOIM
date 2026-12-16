@@ -1,15 +1,16 @@
 """Command-line entry point for running a single SOIM project."""
 
 import time
-from os import process_cpu_count
+from os import environ, process_cpu_count
 from pathlib import Path
 
 import humanize
 import rich_click as click
 
 from SOIM.cli import CONTEXT_SETTINGS, load_config, prepare_metakernel
+
 # MICHELE2: lo starter usa lo stesso percorso di "soim run" (core_soim)
-from SOIM.core import core_soim                                                  # ← NUOVO
+from SOIM.core import core_soim  # ← NUOVO
 
 
 @click.command(context_settings=CONTEXT_SETTINGS)
@@ -47,13 +48,28 @@ from SOIM.core import core_soim                                                 
     help="Restrict the simulation to sunlit acquisitions.",
 )
 @click.option(
+    "-s",
+    "--show-debug",
+    is_flag=True,
+    help="Show additional warning and debug messages.",
+)
+@click.option(
     "--workers",
     type=click.IntRange(min=1),
     default=max(1, (process_cpu_count() or 1) - 1),
     show_default=True,
     help="Worker processes for long timelines.",
 )
-def main(project, name, config, metakernel, kernel_folder, dayside, workers):
+def main(
+    project,
+    name,
+    config,
+    metakernel,
+    kernel_folder,
+    dayside,
+    workers,
+    show_debug=False,
+):
     """Run a single project and export its CSV and footprint shapefile."""
     # MICHELE2: soim-starter e' ora "soim run" applicato a un solo progetto: chiama lo
     #   stesso core_soim (core.py), cosi' ogni correzione vale per entrambi. Prima lo
@@ -68,10 +84,22 @@ def main(project, name, config, metakernel, kernel_folder, dayside, workers):
     metakernel, kernel_folder = prepare_metakernel(                              # ← NUOVO
         config_file, settings, metakernel, kernel_folder                         # ← NUOVO
     )                                                                            # ← NUOVO
-    failed = core_soim(                                                          # ← NUOVO
-        {name: project}, metakernel, kernel_folder, Path(project),               # ← NUOVO
-        suppress=False, workers=workers,                                         # ← NUOVO
-    )                                                                            # ← NUOVO
+    previous_debug = environ.get("SOIM_DEBUG")
+    environ["SOIM_DEBUG"] = "1" if show_debug else "0"
+    try:
+        failed = core_soim(
+            {name: project},
+            metakernel,
+            kernel_folder,
+            Path(project),
+            suppress=False,
+            workers=workers,
+        )
+    finally:
+        if previous_debug is None:
+            environ.pop("SOIM_DEBUG", None)
+        else:
+            environ["SOIM_DEBUG"] = previous_debug
     terminal_log = Path(project) / name / "logs" / "terminal-log.log"            # ← NUOVO
     elapsed = humanize.precisedelta(time.perf_counter() - started)
     click.echo(f"Terminal log saved in: {terminal_log}")                # ← NUOVO

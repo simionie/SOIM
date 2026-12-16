@@ -92,6 +92,13 @@ project directory with `--project` and its output directory name with `--name`.
 The default output directory is `my_project_results` inside the project.
 Use `--dayside` to restrict the standalone run to sunlit acquisitions.
 By default it also processes night-side acquisitions, as in SOIM 2026 v4.0.
+Use `-s` or `--show-debug` to show additional warning and debug messages;
+the detailed console output is also saved in `terminal-log.log`. Without this
+option, the extra console output remains suppressed. This option applies to
+`soim-starter`; `soim -s` retains its existing `--suppress-output` behavior.
+During simulation, the required products are summarized on one line and the
+overall epoch-processing status is reported in 10% increments. Each `Wait`
+estimate also includes the current overall percentage on the same line.
 
 ```console
 uv run --locked soim-starter --project projects/01_HRIC --config soim.toml

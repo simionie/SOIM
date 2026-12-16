@@ -171,6 +171,13 @@ def LoadScenarioFile(SCENFILE,log_file:Path):
     if "ShapeSbnd" not in dic.keys():
         wprint("Shape not defined. Default as INTERCEPT/ELLIPSOID for sbnd")
         dic["ShapeSbnd"]="INTERCEPT/ELLIPSOID"
+    else:
+        method = str(dic["ShapeSbnd"]).strip()
+        method_upper = method.upper()
+        if method_upper == "ELLIPSOID":
+            dic["ShapeSbnd"] = "INTERCEPT/ELLIPSOID"
+        elif method_upper == "DSK/UNPRIORITIZED":
+            dic["ShapeSbnd"] = "INTERCEPT/DSK/UNPRIORITIZED"
         
     if "Light" not in dic.keys():
         wprint("Light: Light correction not define defined. Default as LT+S")

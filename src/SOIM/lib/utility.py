@@ -52,8 +52,8 @@ def missing_attitude_error(instrument, frame, epoch, function="sincpt", error=No
 
 
 def wprint(wstr):
-    return
-    console.print(f"{MSG.WARNING} "+wstr)
+    if environ.get("SOIM_DEBUG") == "1":
+        console.print(f"{MSG.WARNING} " + wstr)
 
 
 def lprint(lstr,log_file,CONSOLE_WRITE=False):

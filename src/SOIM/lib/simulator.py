@@ -37,7 +37,21 @@ def timelog(num_sec):
 
 
 
-def evalTimeline(tl,ins,FOVBoundaryVectors,listprod,Scenario, fr, Bor,vh_pix,vw_pix, *, sun_gm=None):
+def evalTimeline(
+    tl,
+    ins,
+    FOVBoundaryVectors,
+    listprod,
+    Scenario,
+    fr,
+    Bor,
+    vh_pix,
+    vw_pix,
+    *,
+    sun_gm=None,
+    progress_callback=None,
+    wait_callback=None,
+):
     
 
     metsinc_=Scenario["ShapeSinc"]
@@ -60,6 +74,7 @@ def evalTimeline(tl,ins,FOVBoundaryVectors,listprod,Scenario, fr, Bor,vh_pix,vw_
     # Start simulation
     Aquisitions=[]
     net=1
+    progress_percent = None
 
     pixel_height_ray = Bor + vh_pix
     pixel_width_ray = Bor + vw_pix
@@ -328,9 +343,18 @@ def evalTimeline(tl,ins,FOVBoundaryVectors,listprod,Scenario, fr, Bor,vh_pix,vw_
 
         if (TOBEADD):
             Aquisitions.append(acq)
+        if progress_callback is not None:
+            progress_percent = progress_callback(1)
         if (net==1):
             elapsed = time.time() - t
-            wprint('Wait '+timelog(elapsed*len(tl.t)))
+            estimated_seconds = elapsed * len(tl.t)
+            if wait_callback is not None:
+                wait_callback(estimated_seconds)
+            else:
+                wait_message = 'Wait ' + timelog(estimated_seconds)
+                if progress_percent is not None:
+                    wait_message += f" | Status {progress_percent}%"
+                wprint(wait_message)
         net=net+1
     
     return  Aquisitions,   BORENOTFOUND,    BOREINSUFFIC,    SBNANOTFOUND,    SBNAINSUFFIC,    CORNNOTFOUND,    CORNINSUFFIC
