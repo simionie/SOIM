@@ -1,8 +1,0 @@
-Orbiter: 'BEPICOLOMBO MPO'
-Target: 'Mercury'
-Target Frame: 'IAU_Mercury'
-Antimeridiam: 'False'
-DayMode: 'DaySide'   # applica il filtro di illuminazione
-ShapeSinc: 'DSK/UNPRIORITIZED'
-ShapeSbnd: 'INTERCEPT/DSK/UNPRIORITIZED'
-
